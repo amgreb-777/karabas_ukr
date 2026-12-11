@@ -94,6 +94,23 @@ export function sourceLabel(source: string | null | undefined, short = true): st
   return (cache ?? DEFAULT_SHEETS).find(s => s.source === source)?.label ?? LEGACY[source] ?? source
 }
 
+/** Група для фільтра «Таблиця»: річні таблиці UA (sheet_2024…) — одна «основна», teatr.org — «teatr», решта — за міткою джерела. */
+export const sourceGroup = (source: string | null | undefined): string =>
+  !source ? '' : /^sheet_20\d\d$/.test(source) ? 'main' : source === 'sheet_teatr' ? 'teatr' : source
+
+export const groupLabel = (g: string): string =>
+  g === 'main' ? 'Основна таблиця' : g === 'teatr' ? 'teatr.org (додаткова)' : g === 'app' ? 'Додані в застосунку' : sourceLabel(g, false)
+
+/** Групи джерел, що є в даних, з кількістю записів — найбільші спершу. */
+export function sourceGroups(rows: { source: string | null }[]): [string, number][] {
+  const m = new Map<string, number>()
+  for (const r of rows) {
+    const g = sourceGroup(r.source)
+    if (g) m.set(g, (m.get(g) ?? 0) + 1)
+  }
+  return [...m.entries()].sort((a, b) => b[1] - a[1])
+}
+
 /** Мітка для нової таблиці: eu_region / sheet_3 … — не збігається з наявними. */
 export function newSource(format: SheetFormat, taken: string[]): string {
   const base = format === 'eu_region' ? 'eu_region' : format === 'ua_teatr' ? 'sheet_teatr' : 'sheet_main'

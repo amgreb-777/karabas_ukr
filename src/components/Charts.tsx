@@ -43,7 +43,7 @@ function barA11y(i: number, label: string, selected: boolean, setHover: (i: numb
 
 /** Верх шкали з «круглим» кроком між 4 поділками (1/2/5 × 10ⁿ), щоб підписи не округлювались. */
 function niceMax(v: number) {
-  if (v <= 0) return 1
+  if (!(v > 0)) return 1 // і NaN
   const raw = v / 4
   const p = Math.pow(10, Math.floor(Math.log10(raw)))
   const n = raw / p
@@ -65,7 +65,7 @@ export interface SecondarySeries {
 /** Вертикальна стовпчикова діаграма з підказкою при наведенні.
  *  secondary — окрема смуга під віссю з другою серією (наприклад, квитки за день під витратами). */
 export function ColumnChart({
-  data,
+  data: rawData,
   height = 240,
   format = (n: number) => String(n),
   highlightKey,
@@ -85,6 +85,7 @@ export function ColumnChart({
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const data = rawData.map(d => (Number.isFinite(d.value) ? d : { ...d, value: 0 }))
   const sec = secondary && secondary.values.some(v => v != null) ? secondary : null
   const secH = sec ? sec.height ?? 92 : 0
   const total = height + secH
@@ -134,8 +135,8 @@ export function ColumnChart({
             })}
           </g>
         )}
-        {ticks.map(t => (
-          <g key={t}>
+        {ticks.map((t, ti) => (
+          <g key={ti}>
             <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} className={t === 0 ? 'axis' : 'grid'} />
             <text x={pad.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="tick">{tickFmt(t)}</text>
           </g>
@@ -210,11 +211,19 @@ export interface StackDatum {
   total?: number // точна сума (сегменти можуть бути округлені окремо)
 }
 
+/** Нечислові значення (NaN — напр., курсів валют ще немає) малюються як 0, щоб шкала не ламалась. */
+function cleanStack(d: StackDatum): StackDatum {
+  const bad = Object.values(d.values).some(v => !Number.isFinite(v)) || (d.total != null && !Number.isFinite(d.total))
+  if (!bad) return d
+  const values = Object.fromEntries(Object.entries(d.values).map(([k, v]) => [k, Number.isFinite(v) ? v : 0]))
+  return { ...d, values, total: d.total != null && Number.isFinite(d.total) ? d.total : undefined }
+}
+
 /** Стовпчики з накопиченням (кілька серій в одному стовпчику) + легенда і підказка з розкладом.
  *  compare — другий період (вирівняний за індексом з data): напівпрозорий стовпчик поруч з основним.
  *  grouped — серії не складаються, а стоять поруч (порівняння серій між собою); compare тоді не малюється. */
 export function StackedColumnChart({
-  data,
+  data: rawData,
   series,
   height = 260,
   format = (n: number) => String(n),
@@ -224,7 +233,7 @@ export function StackedColumnChart({
   emptyText = 'Немає даних за цей період',
   legend = true,
   tickFormat,
-  compare,
+  compare: rawCompare,
   compareLabel,
   grouped = false,
 }: {
@@ -244,6 +253,8 @@ export function StackedColumnChart({
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const data = rawData.map(cleanStack)
+  const compare = rawCompare?.map(d => (d ? cleanStack(d) : d))
   const sumOf = (d: StackDatum | null | undefined) => (d ? series.reduce((s, sr) => s + (d.values[sr.key] ?? 0), 0) : 0)
   const totals = data.map(sumOf)
   const cTotals = data.map((_, i) => sumOf(compare?.[i]))
@@ -318,8 +329,8 @@ export function StackedColumnChart({
         {width > 0 && totals.every(t => !t) && !hasCompare && <div className="chart-empty">{emptyText}</div>}
         {width > 0 && (totals.some(t => t) || hasCompare) && (
           <svg width={width} height={height} role="group" aria-label={ariaLabel}>
-            {ticks.map(t => (
-              <g key={t}>
+            {ticks.map((t, ti) => (
+              <g key={ti}>
                 <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} className={t === 0 ? 'axis' : 'grid'} />
                 <text x={pad.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="tick">{tickFmt(t)}</text>
               </g>
@@ -408,7 +419,7 @@ export function BarList({
   onSelect?: (key: string) => void
   activeKey?: string | null
 }) {
-  const max = Math.max(1, ...data.map(d => d.value))
+  const max = Math.max(1, ...data.map(d => (Number.isFinite(d.value) ? d.value : 0)))
   return (
     <ul className="barlist">
       {data.map(d => (

@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Launch } from '../types'
 import { BarList, StackedColumnChart, type Datum, type StackDatum } from '../components/Charts'
 import { curLabel, withSymbol } from '../lib/money'
-import { daysUntil, eventTimeSource, fmtDate, fmtDateTime, fmtNum, fmtMoney, launchNo, monthKey, needsReport, monthLabel, TEATR_SOURCE, todayISO } from '../lib/format'
+import { daysUntil, eventTimeSource, fmtDate, fmtDateTime, fmtNum, fmtMoney, launchNo, monthKey, needsReport, monthLabel, todayISO } from '../lib/format'
 import type { LaunchesIntent } from './Launches'
 import { Icon } from '../components/Icon'
 import { BUDGET_CATEGORIES, budgetCategory } from '../lib/budget'
 import { useAccountSpend } from '../lib/accountSpend'
+import { groupLabel, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
 
 function group(rows: Launch[], key: (l: Launch) => string | null, val: (l: Launch) => number = () => 1) {
   const m = new Map<string, number>()
@@ -19,7 +20,7 @@ function group(rows: Launch[], key: (l: Launch) => string | null, val: (l: Launc
 }
 
 const PREFS_KEY = 'dashboard-prefs'
-type Src = '' | 'main' | 'teatr'
+type Src = string
 type Filters = { yearSel: string; month: string; type: string; city: string | null; src: Src }
 function loadPrefs(): Partial<Filters> {
   try {
@@ -31,12 +32,17 @@ function loadPrefs(): Partial<Filters> {
 
 export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { rows: Launch[]; loading: boolean; onOpenLaunches: (intent?: LaunchesIntent) => void }) {
   const prefs = useMemo(loadPrefs, [])
-  // Таблиця-джерело: основна / додаткова teatr.org — звужує всі блоки дашборду
-  const [src, setSrc] = useState<Src>(prefs.src ?? '')
-  const allRows = useMemo(() => (src ? rawRows.filter(r => (r.source === TEATR_SOURCE) === (src === 'teatr')) : rawRows), [rawRows, src])
+  // Таблиця-джерело (робочі таблиці з «Налаштувань») — звужує всі блоки дашборду; вибір показується, якщо таблиць кілька
+  useSheets()
+  const srcGroups = useMemo(() => sourceGroups(rawRows), [rawRows])
+  const [srcSel, setSrc] = useState<Src>(prefs.src ?? '')
+  const src = srcGroups.some(([g]) => g === srcSel) ? srcSel : ''
+  const allRows = useMemo(() => (src ? rawRows.filter(r => sourceGroup(r.source) === src) : rawRows), [rawRows, src])
   const years = useMemo(() => [...new Set(allRows.map(r => r.year))].sort((a, b) => b - a), [allRows])
   const [yearSel, setYearSel] = useState<string>(prefs.yearSel ?? 'auto')
-  const year = yearSel === 'auto' ? String(years[0] ?? '') : yearSel
+  // За замовчуванням — поточний рік, якщо він є в даних, інакше останній
+  const thisYear = new Date().getFullYear()
+  const year = yearSel === 'auto' ? String(years.includes(thisYear) ? thisYear : years[0] ?? '') : yearSel
   const rows = useMemo(() => (year ? allRows.filter(r => String(r.year) === year) : allRows), [allRows, year])
   const [month, setMonth] = useState<string>(prefs.month ?? '')
   const [type, setType] = useState<string>(prefs.type ?? '')
@@ -47,9 +53,9 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   // Фільтри зберігаються між переходами на інші вкладки
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ yearSel, month, type, city, src }))
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ yearSel, month, type, city, src: srcSel }))
     } catch { /* ignore */ }
-  }, [yearSel, month, type, city, src])
+  }, [yearSel, month, type, city, srcSel])
 
   useEffect(() => {
     if (!undo) return
@@ -251,7 +257,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
       <div className="page-head">
         <div>
           <h1>Дашборд запусків</h1>
-          <p className="muted">Огляд рекламних кампаній Карабас {year ? `· ${year} рік` : '· усі роки'}{src === 'teatr' ? ' · таблиця teatr.org' : src === 'main' ? ' · основна таблиця' : ''}</p>
+          <p className="muted">Огляд рекламних кампаній Карабас {year ? `· ${year} рік` : '· усі роки'}{src ? ` · ${groupLabel(src)}` : ''}</p>
         </div>
         <p className="live-status muted small" role="status">
           {loading ? <><span className="spinner tiny" aria-hidden="true" />Оновлення даних…</> : <><span className="live-dot" aria-hidden="true" />Оновлюється наживо</>}
@@ -280,14 +286,15 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
             {typeOpts.map(([t, n]) => <option key={t} value={t}>{t} · {n}</option>)}
           </select>
         </label>
-        <label className="select-wrap">
-          <Icon name="table" size={16} />
-          <select value={src} onChange={e => setSrc(e.target.value as Src)} aria-label="Таблиця">
-            <option value="">Усі таблиці</option>
-            <option value="main">Основна таблиця</option>
-            <option value="teatr">teatr.org (додаткова)</option>
-          </select>
-        </label>
+        {srcGroups.length > 1 && (
+          <label className="select-wrap">
+            <Icon name="table" size={16} />
+            <select value={src} onChange={e => setSrc(e.target.value)} aria-label="Таблиця">
+              <option value="">Усі таблиці</option>
+              {srcGroups.map(([g, n]) => <option key={g} value={g}>{groupLabel(g)} · {n}</option>)}
+            </select>
+          </label>
+        )}
         {city && (
           <button className="chip" onClick={() => setCity(null)}>{city}<Icon name="close" size={14} /></button>
         )}
