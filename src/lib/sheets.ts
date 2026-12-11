@@ -117,3 +117,7 @@ export function newSource(format: SheetFormat, taken: string[]): string {
   if (!taken.includes(base)) return base
   for (let i = 2; ; i++) if (!taken.includes(`${base}_${i}`)) return `${base}_${i}`
 }
+
+/** Рік запуску — за датою старту РК; поки старту немає, рік рядка (таблиці або задачі). */
+export const launchYear = (r: { start_date?: string | null; year: number }): number =>
+  r.start_date && /^\d{4}-/.test(r.start_date) ? Number(r.start_date.slice(0, 4)) : r.year

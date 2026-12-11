@@ -10,6 +10,7 @@
 //   поля таблиці перезаписуються значеннями з таблиці (таблиця — джерело правди); порожні клітинки нічого не стирають.
 //   Статуси, галочки «Запуск» / «Звіт», примітки й дані з Meta не чіпаються. Поля, які змінювали вручну в застосунку
 //   (launch.update у журналі), теж лишаються як є — вони потрапляють у звіт як kept_app_edits. { "dry_run": true } — лише показати зміни.
+//   { "overwrite_fields": ["task_date", "start_date", "event_date"] } — перезаписати лише ці поля.
 // Викликати можуть власник і редактори, а також сервісний виклик із заголовком x-cron-token = app_settings.cron_token.
 // Щодня о 9:00 за Києвом pg_cron викликає функцію з { "cron": true }: нові рядки, дозаповнення й перезапис із таблиць
 // для запусків зі стартом РК за останні CRON_OVERWRITE_DAYS днів і пізніше (ручні правки в застосунку зберігаються).
@@ -89,13 +90,13 @@ function fullDate(x?: string) {
   return m ? ymd(+m[3], +m[2], +m[1]) : null
 }
 function plainNum(x?: string) {
-  const s = (x ?? '').trim().replace(/[\s ]/g, '').replace(',', '.')
+  const s = (x ?? '').trim().replace(/[\s ]/g, '').replace(',', '.')
   return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null
 }
 function money(x?: string) {
   const s = (x ?? '').trim()
   if (!s.startsWith('$')) return null
-  const n = Number(s.slice(1).replace(/[\s ]/g, '').replace(',', '.'))
+  const n = Number(s.slice(1).replace(/[\s ]/g, '').replace(',', '.'))
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
 }
 const DAY = 86_400_000
@@ -176,9 +177,12 @@ const normTime = (x?: string | null) => {
   const m = (x ?? '').trim().match(TIME_RE)
   return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null
 }
-/** «05.12», «05.12.26», «05.12.2026» → найближча до anchor дата (after — не раніше за anchor − 7 днів). */
-function nearDate(x: string | undefined, anchor: Date | null, after = false): Date | null {
-  const m = (x ?? '').trim().match(/^(\d{1,2})[.,](\d{1,2})(?:[.,](\d{2,4}))?$/)
+/** «05.12», «29-05», «05.12.26», «05.12.2026» → найближча до anchor дата.
+ *  side 'after' — не раніше за anchor − 7 днів (подія, оплата); 'before' — не пізніше за anchor + 7 днів
+ *  (старт РК і задача не бувають після події: без цього «16.04» при події 18.10.2026 ставало 16.04.2027). */
+function nearDate(x: string | undefined, anchor: Date | null, side: boolean | 'after' | 'before' = false): Date | null {
+  const after = side === true || side === 'after', before = side === 'before'
+  const m = (x ?? '').trim().match(/^(\d{1,2})[.,\-/](\d{1,2})(?:[.,\-/](\d{2,4}))?$/)
   if (!m) return null
   if (m[3]) { const y = +m[3]; return ymd(y < 100 ? y + 2000 : y, +m[2], +m[1]) }
   const a = anchor ?? new Date()
@@ -187,6 +191,7 @@ function nearDate(x: string | undefined, anchor: Date | null, after = false): Da
     const c = ymd(y, +m[2], +m[1])
     if (!c) continue
     if (after && c.getTime() < a.getTime() - 7 * DAY) continue
+    if (before && c.getTime() > a.getTime() + 7 * DAY) continue
     if (!best || Math.abs(c.getTime() - a.getTime()) < Math.abs(best.getTime() - a.getTime())) best = c
   }
   return best
@@ -220,14 +225,29 @@ function regionRows(raw: string[][], source: string): L[] {
   const ref: (Date | null)[] = full.slice()
   for (let i = 1; i < ref.length; i++) if (!ref[i]) ref[i] = ref[i - 1]
   for (let i = ref.length - 2; i >= 0; i--) if (!full[i] && !ref[i]) ref[i] = ref[i + 1]
+  // Старт РК (колонка D «старт РК»; якщо порожня — дата задачі з колонки C) — опора року для рядка:
+  // з власною датою події з роком — не пізніше за неї; без неї — ланцюжком від сусіднього рядка
+  // (таблиця йде в порядку запусків), а не від далекої події: спершу вниз, потім угору
+  const leadCell = (r: string[]) => str(r[3]) ?? str(r[2])
+  const lead: (Date | null)[] = raw.map((r, i) => (full[i] ? nearDate(leadCell(r) ?? undefined, full[i], 'before') : null))
+  let prev: Date | null = null
+  for (let i = 0; i < raw.length; i++) {
+    if (!lead[i] && prev && leadCell(raw[i])) lead[i] = nearDate(leadCell(raw[i])!, prev)
+    prev = lead[i] ?? prev
+  }
+  let next: Date | null = null
+  for (let i = raw.length - 1; i >= 0; i--) {
+    if (!lead[i] && leadCell(raw[i])) lead[i] = nearDate(leadCell(raw[i])!, next ?? ref[i])
+    next = lead[i] ?? next
+  }
   const out: L[] = []
   raw.forEach((r, i) => {
     const name0 = str(r[6]), url = str(r[9])
     if (!name0 && !url) return
-    const anchor = full[i] ?? ref[i]
-    const start = nearDate(r[3], anchor)
-    const task = nearDate(r[2], start ?? anchor)
-    const ev = full[i] ?? nearDate(r[4], start ?? anchor, true)
+    const anchor = lead[i] ?? full[i] ?? ref[i]
+    const start = str(r[3]) ? lead[i] : null
+    const task = nearDate(r[2], anchor, lead[i] || full[i] ? 'before' : false)
+    const ev = full[i] ?? nearDate(r[4], anchor, true)
     // Час: колонка H або « / 17:00» у кінці назви
     let name = name0
     let time = normTime(r[7])
@@ -413,6 +433,10 @@ Deno.serve(async req => {
     })
   }
   const dry = body?.dry_run === true // перевірка без запису
+  // Які поля перезаписувати (за замовчуванням — усі з OVERWRITE)
+  const overwriteFields: readonly string[] = Array.isArray(body?.overwrite_fields)
+    ? OVERWRITE.filter(f => (body.overwrite_fields as unknown[]).includes(f))
+    : OVERWRITE
   const isCron = !!cronToken && body?.cron === true
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
   const overwriteFrom = typeof body?.overwrite_from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.overwrite_from)
@@ -532,7 +556,7 @@ Deno.serve(async req => {
         const patch: Record<string, unknown> = {}
         const diff: Diff = {}
         const blank: string[] = []
-        for (const f of OVERWRITE) {
+        for (const f of overwriteFields) {
           if (r[f] === undefined) continue // поля немає в цій таблиці
           if (r[f] === null) { if (!same(f, cur[f], null) && f !== 'headline' && f !== 'budget_note') blank.push(f); continue }
           if (same(f, cur[f], r[f])) continue

@@ -1,4 +1,5 @@
-// Оновлення з Meta Ads для майбутніх подій і тих, що минули за останні RECENT_DAYS днів:
+// Оновлення з Meta Ads для майбутніх подій і тих, що минули за останні RECENT_DAYS днів
+// (з { "missing": true } — для всіх запусків з групою, де витрат ще немає або 0):
 // «Витрачено», перший і останній день з показами, статус групи в кабінеті.
 // Викликати можуть власник і редактори. Токен Meta (ads_read) — у секреті META_ACCESS_TOKEN.
 // Щодня о 9:00 за Києвом функцію викликає pg_cron (заголовок x-cron-token = app_settings.cron_token, тіло { "cron": true }).
@@ -291,12 +292,15 @@ Deno.serve(async req => {
 
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
   const from = new Date(Date.parse(today) - RECENT_DAYS * 86_400_000).toISOString().slice(0, 10)
-  const { data: rows, error } = await admin
+  // { "missing": true } — усі запуски з групою Meta без витрат (порожньо або 0), незалежно від дати події
+  const missing = body?.missing === true
+  let query = admin
     .from('launches')
     .select('id, row_no, source, event_name, city, event_date, adset_id, spent_usd, meta_status, first_impression_date, last_impression_date, adset_end')
-    .gte('event_date', from)
     .not('adset_id', 'is', null)
     .neq('adset_id', '')
+  query = missing ? query.or('spent_usd.is.null,spent_usd.eq.0') : query.gte('event_date', from)
+  const { data: rows, error } = await query
   if (error) return json({ error: error.message }, 500)
 
   const ids = [...new Set(rows.map(r => r.adset_id!.trim()).filter(id => /^\d{10,20}$/.test(id)))]

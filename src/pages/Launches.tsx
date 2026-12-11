@@ -18,7 +18,7 @@ import { cardHref, hasCard } from '../lib/launchCard'
 import { budgetOf, flight, InfoBar } from '../components/InfoBar'
 import ExportMenu, { type ExportFormat } from '../components/ExportMenu'
 import PaymentsDialog from '../components/Payments'
-import { groupLabel, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
+import { groupLabel, launchYear, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
 import { fmtPay, fmtPayNative, PAY_LABEL, PAY_SHORT, payAmount, payAmountNative, payState, paySums, usePayments, type PayState } from '../lib/payments'
 
 type SortKey = 'row_no' | 'event_date' | 'start_date' | 'city' | 'event_name' | 'campaign_type' | 'daily_budget' | 'total_budget' | 'spent_usd' | 'tickets_sold' | 'status'
@@ -88,12 +88,12 @@ function matchTime(r: Launch, f: string) {
 }
 
 export default function Launches({ rows: allRows, loading, canEdit, update, updateMany, create, remove, reports, reload, intent }: Props) {
-  // Рік запуску (за датою задачі): за замовчуванням поточний, якщо він є в даних, інакше — останній; '' — усі роки
-  const years = useMemo(() => [...new Set(allRows.map(r => r.year))].sort((a, b) => b - a), [allRows])
+  // Рік запуску (за датою старту РК): за замовчуванням поточний, якщо він є в даних, інакше — останній; '' — усі роки
+  const years = useMemo(() => [...new Set(allRows.map(launchYear))].sort((a, b) => b - a), [allRows])
   const [yearSel, setYearSel] = useState<string | null>(intent?.fromDashboard ? intent.fromDashboard.year : null)
   const thisYear = new Date().getFullYear()
   const year = yearSel ?? String(years.includes(thisYear) || !years.length ? thisYear : years[0])
-  const rows = useMemo(() => (year ? allRows.filter(r => String(r.year) === year) : allRows), [allRows, year])
+  const rows = useMemo(() => (year ? allRows.filter(r => String(launchYear(r)) === year) : allRows), [allRows, year])
   const srcGroups = useMemo(() => sourceGroups(allRows), [allRows])
   const sheets = useSheets()
   const yearTitle = year ? `Запуски ${year}` : 'Усі роки'
@@ -141,7 +141,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     const r = allRows.find(x => x.id === intent.openId)
     if (r) {
       opened.current = intent
-      if (year && String(r.year) !== year) setYearSel(String(r.year))
+      if (year && String(launchYear(r)) !== year) setYearSel(String(launchYear(r)))
       setEditing(r)
     }
   }, [allRows, intent, year])
@@ -603,7 +603,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
           <input type="search" placeholder="Пошук через кому: посилання, місто, дата 13.12…" title="Кілька умов через кому — показуються запуски, що підходять під усі. Напр.: kyiv.karabas.com/назва-події, Київ, 13.12 (дата події: 13.12, 13.12.2026, 12.2026)" value={q} onChange={e => setQ(e.target.value)} />
         </label>
         {years.length > 1 && (
-          <select className="year-select" value={year} onChange={e => setYearSel(e.target.value)} aria-label="Рік запуску" title="Рік запуску (за датою задачі)">
+          <select className="year-select" value={year} onChange={e => setYearSel(e.target.value)} aria-label="Рік запуску" title="Рік запуску (за датою старту РК)">
             {years.map(y => <option key={y} value={String(y)}>{y}</option>)}
             <option value="">Усі роки</option>
           </select>

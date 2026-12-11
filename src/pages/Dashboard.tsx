@@ -7,7 +7,7 @@ import type { LaunchesIntent } from './Launches'
 import { Icon } from '../components/Icon'
 import { BUDGET_CATEGORIES, budgetCategory } from '../lib/budget'
 import { useAccountSpend } from '../lib/accountSpend'
-import { groupLabel, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
+import { groupLabel, launchYear, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
 
 function group(rows: Launch[], key: (l: Launch) => string | null, val: (l: Launch) => number = () => 1) {
   const m = new Map<string, number>()
@@ -38,12 +38,12 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   const [srcSel, setSrc] = useState<Src>(prefs.src ?? '')
   const src = srcGroups.some(([g]) => g === srcSel) ? srcSel : ''
   const allRows = useMemo(() => (src ? rawRows.filter(r => sourceGroup(r.source) === src) : rawRows), [rawRows, src])
-  const years = useMemo(() => [...new Set(allRows.map(r => r.year))].sort((a, b) => b - a), [allRows])
+  const years = useMemo(() => [...new Set(allRows.map(launchYear))].sort((a, b) => b - a), [allRows])
   const [yearSel, setYearSel] = useState<string>(prefs.yearSel ?? 'auto')
   // За замовчуванням — поточний рік, якщо він є в даних, інакше останній
   const thisYear = new Date().getFullYear()
   const year = yearSel === 'auto' ? String(years.includes(thisYear) ? thisYear : years[0] ?? '') : yearSel
-  const rows = useMemo(() => (year ? allRows.filter(r => String(r.year) === year) : allRows), [allRows, year])
+  const rows = useMemo(() => (year ? allRows.filter(r => String(launchYear(r)) === year) : allRows), [allRows, year])
   const [month, setMonth] = useState<string>(prefs.month ?? '')
   const [type, setType] = useState<string>(prefs.type ?? '')
   const [city, setCity] = useState<string | null>(prefs.city ?? null)
@@ -135,15 +135,16 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
     return { data, series }
   }, [base, months])
 
-  // Витрати по роках таблиці — з урахуванням фільтрів типу РК і міста, але по всіх роках
+  // Витрати по роках запуску (дата старту РК) — з урахуванням фільтрів типу РК і міста, але по всіх роках
   const spentByYear = useMemo(() => {
     const list = allRows.filter(r => (!type || r.campaign_type === type) && (!city || r.city === city))
     const m = new Map<number, { spent: number; withSpent: number; total: number }>()
     for (const r of list) {
-      const e = m.get(r.year) ?? { spent: 0, withSpent: 0, total: 0 }
+      const y = launchYear(r)
+      const e = m.get(y) ?? { spent: 0, withSpent: 0, total: 0 }
       e.total++
       if (r.spent_usd != null) { e.spent += r.spent_usd; e.withSpent++ }
-      m.set(r.year, e)
+      m.set(y, e)
     }
     const items = [...m.entries()].sort((a, b) => a[0] - b[0]).map(([y, v]) => ({ year: y, ...v }))
     return { items, sum: items.reduce((s, i) => s + i.spent, 0), max: Math.max(1, ...items.map(i => i.spent)) }
@@ -367,7 +368,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
                   type="button"
                   className={'ys-row' + (year === String(i.year) ? ' active' : '') + (year && year !== String(i.year) ? ' dim' : '')}
                   onClick={() => { setYearSel(String(i.year)); setMonth('') }}
-                  title={`Таблиця ${i.year}: ${fmtMoney(Math.round(i.spent))}, дані по ${i.withSpent} з ${i.total} запусків`}
+                  title={`Запуски ${i.year} (за датою старту РК): ${fmtMoney(Math.round(i.spent))}, дані по ${i.withSpent} з ${i.total} запусків`}
                 >
                   <span className="ys-year">{i.year}</span>
                   <span className="ys-track"><span className="ys-fill" style={{ width: `${(i.spent / spentByYear.max) * 100}%` }} /></span>
