@@ -90,13 +90,13 @@ function fullDate(x?: string) {
   return m ? ymd(+m[3], +m[2], +m[1]) : null
 }
 function plainNum(x?: string) {
-  const s = (x ?? '').trim().replace(/[\s ]/g, '').replace(',', '.')
+  const s = (x ?? '').trim().replace(/[\s ]/g, '').replace(',', '.')
   return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null
 }
 function money(x?: string) {
   const s = (x ?? '').trim()
   if (!s.startsWith('$')) return null
-  const n = Number(s.slice(1).replace(/[\s ]/g, '').replace(',', '.'))
+  const n = Number(s.slice(1).replace(/[\s ]/g, '').replace(',', '.'))
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
 }
 const DAY = 86_400_000
@@ -177,12 +177,12 @@ const normTime = (x?: string | null) => {
   const m = (x ?? '').trim().match(TIME_RE)
   return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null
 }
-/** «05.12», «05.12.26», «05.12.2026» → найближча до anchor дата.
+/** «05.12», «29-05», «05.12.26», «05.12.2026» → найближча до anchor дата.
  *  side 'after' — не раніше за anchor − 7 днів (подія, оплата); 'before' — не пізніше за anchor + 7 днів
  *  (старт РК і задача не бувають після події: без цього «16.04» при події 18.10.2026 ставало 16.04.2027). */
 function nearDate(x: string | undefined, anchor: Date | null, side: boolean | 'after' | 'before' = false): Date | null {
   const after = side === true || side === 'after', before = side === 'before'
-  const m = (x ?? '').trim().match(/^(\d{1,2})[.,](\d{1,2})(?:[.,](\d{2,4}))?$/)
+  const m = (x ?? '').trim().match(/^(\d{1,2})[.,\-/](\d{1,2})(?:[.,\-/](\d{2,4}))?$/)
   if (!m) return null
   if (m[3]) { const y = +m[3]; return ymd(y < 100 ? y + 2000 : y, +m[2], +m[1]) }
   const a = anchor ?? new Date()
@@ -226,14 +226,18 @@ function regionRows(raw: string[][], source: string): L[] {
   for (let i = 1; i < ref.length; i++) if (!ref[i]) ref[i] = ref[i - 1]
   for (let i = ref.length - 2; i >= 0; i--) if (!full[i] && !ref[i]) ref[i] = ref[i + 1]
   // Старт РК (колонка D «старт РК»): з власною датою події з роком — не пізніше за неї;
-  // без неї — найближчий до старту сусідніх рядків (таблиця йде в порядку запусків), а не до сусідньої події
+  // без неї — ланцюжком від старту сусіднього рядка (таблиця йде в порядку запусків), а не від далекої події:
+  // спершу вниз від кожного відомого старту, потім угору — для рядків до першої дати з роком
   const starts: (Date | null)[] = raw.map((r, i) => (full[i] ? nearDate(r[3], full[i], 'before') : null))
+  let prev: Date | null = null
   for (let i = 0; i < raw.length; i++) {
-    if (starts[i] || !str(raw[i][3])) continue
-    let near: Date | null = null
-    for (let j = i - 1; j >= 0 && !near; j--) near = starts[j]
-    for (let j = i + 1; j < raw.length && !near; j++) near = starts[j]
-    starts[i] = nearDate(raw[i][3], near ?? ref[i])
+    if (!starts[i] && prev && str(raw[i][3])) starts[i] = nearDate(raw[i][3], prev)
+    prev = starts[i] ?? prev
+  }
+  let next: Date | null = null
+  for (let i = raw.length - 1; i >= 0; i--) {
+    if (!starts[i] && str(raw[i][3])) starts[i] = nearDate(raw[i][3], next ?? ref[i])
+    next = starts[i] ?? next
   }
   const out: L[] = []
   raw.forEach((r, i) => {
