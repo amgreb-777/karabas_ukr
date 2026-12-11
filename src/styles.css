@@ -1237,3 +1237,26 @@ a.no-link:hover { border-bottom-style: solid; }
   .pay-dialog .sr-stats { grid-template-columns: repeat(2, 1fr); }
   .pay-bar > .btn { flex: 1 1 auto; }
 }
+
+/* ── Тон сторінки за валютою показу (html[data-currency]): фон, смуга шапки й перемикач.
+   Кольори даних (серії, категорії, статуси) не змінюються — лише тло, щоб одразу було видно, у якій валюті суми. */
+:root { --cur-tone: var(--text-2); --cur-soft: var(--surface-2); }
+:root[data-currency='USD'] { --bg: #f1f5f0; --surface-2: #ebf0e9; --cur-tone: #276f44; --cur-soft: #dcefe2; }
+:root[data-currency='EUR'] { --bg: #f0f3f8; --surface-2: #e9edf5; --cur-tone: #2a5db0; --cur-soft: #dde7f7; }
+:root[data-currency='PLN'] { --bg: #f8f1f2; --surface-2: #f3eaec; --cur-tone: #b0344f; --cur-soft: #f7dfe4; }
+:root[data-currency='UAH'] { --bg: #f7f4e9; --surface-2: #f1ecdd; --cur-tone: #7d5b00; --cur-soft: #f5ead0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme])[data-currency='USD'] { --bg: #0f1510; --surface-2: #1d281f; --cur-tone: #5cc485; --cur-soft: #183323; }
+  :root:not([data-theme])[data-currency='EUR'] { --bg: #0f121a; --surface-2: #1e2432; --cur-tone: #7aa7f0; --cur-soft: #1a2740; }
+  :root:not([data-theme])[data-currency='PLN'] { --bg: #170f12; --surface-2: #2b1e22; --cur-tone: #f0849b; --cur-soft: #3a1c24; }
+  :root:not([data-theme])[data-currency='UAH'] { --bg: #16140c; --surface-2: #29251a; --cur-tone: #e0b43c; --cur-soft: #382f14; }
+}
+:root[data-theme='dark'][data-currency='USD'] { --bg: #0f1510; --surface-2: #1d281f; --cur-tone: #5cc485; --cur-soft: #183323; }
+:root[data-theme='dark'][data-currency='EUR'] { --bg: #0f121a; --surface-2: #1e2432; --cur-tone: #7aa7f0; --cur-soft: #1a2740; }
+:root[data-theme='dark'][data-currency='PLN'] { --bg: #170f12; --surface-2: #2b1e22; --cur-tone: #f0849b; --cur-soft: #3a1c24; }
+:root[data-theme='dark'][data-currency='UAH'] { --bg: #16140c; --surface-2: #29251a; --cur-tone: #e0b43c; --cur-soft: #382f14; }
+.topbar { border-bottom: 2px solid var(--cur-tone); }
+body, .topbar { transition: background-color .25s ease, border-color .25s ease; }
+.cur-switch { background: var(--cur-soft); }
+.cur-switch .cur-sym, .cur-switch .cur-code { color: var(--cur-tone); }
+@media (prefers-reduced-motion: reduce) { body, .topbar { transition: none; } }

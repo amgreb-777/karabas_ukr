@@ -4,8 +4,8 @@ import { adsManagerUrl, campaignName, daysUntil, eventTimeSource, fmtDate, launc
 import { Icon } from './Icon'
 import { REPORT_ACCEPT } from './ReportButton'
 import { downloadReport, openReport, uniqueLabel } from '../lib/useReports'
-import { currencySymbol, launchCurrency, nativeLaunch } from '../lib/money'
-import { fmtPay, PAY_LABEL, payAmount, payState, usePayments } from '../lib/payments'
+import { currencySymbol, displayCurrency, launchCurrency, nativeLaunch } from '../lib/money'
+import { fmtPay, fmtPayNative, PAY_LABEL, payAmount, payAmountNative, payState, usePayments } from '../lib/payments'
 
 interface Props {
   launch: Launch | null
@@ -208,7 +208,10 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
 
           {pay.enabled && (() => {
             const st = payState({ pay_status: f.pay_status ?? null, pay_rate: f.pay_rate ?? null, is_launched: !!f.is_launched, first_impression_date: f.first_impression_date ?? null, spent_usd: f.spent_usd ?? null })
-            const amount = payAmount({ pay_status: f.pay_status ?? null, pay_rate: f.pay_rate ?? null, is_launched: !!f.is_launched, first_impression_date: f.first_impression_date ?? null, spent_usd: f.spent_usd ?? null }, pay)
+            const pf = { pay_status: f.pay_status ?? null, pay_rate: f.pay_rate ?? null, is_launched: !!f.is_launched, first_impression_date: f.first_impression_date ?? null, spent_usd: f.spent_usd ?? null, pay_paid_at: f.pay_paid_at ?? null, pay_invoiced_at: f.pay_invoiced_at ?? null }
+            const amount = payAmount(pf, pay)
+            // Ставка задається у валюті оплат; якщо показ в іншій — поруч і перерахована сума
+            const native = pay.currency !== displayCurrency() ? ` (${fmtPayNative(payAmountNative(pf, pay), pay)})` : ''
             return (
               <fieldset>
                 <legend>Оплата за запуск</legend>
@@ -238,7 +241,7 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
                   <label className="field"><span>Рахунок виставлено</span><input {...date('pay_invoiced_at')} /></label>
                   <label className="field"><span>Оплачено</span><input {...date('pay_paid_at')} /></label>
                   <p className="muted small span-2 pay-note">
-                    {st === 'none' ? 'Запуск ще не відбувся — до оплати не рахується.' : st === 'free' ? 'Запуск не оплачується.' : `${PAY_LABEL[st]} · ${amount ? fmtPay(amount, pay) : 'ставку не задано'}`}
+                    {st === 'none' ? 'Запуск ще не відбувся — до оплати не рахується.' : st === 'free' ? 'Запуск не оплачується.' : `${PAY_LABEL[st]} · ${amount ? fmtPay(amount, pay) + native : 'ставку не задано'}`}
                   </p>
                 </div>
               </fieldset>

@@ -9,7 +9,7 @@ import { xlMoneyFmt } from './money'
 import { sourceLabel } from './sheets'
 import { metaShort, showEnd } from './metaStatus'
 import { budgetOf } from '../components/InfoBar'
-import { fmtPay, invoicesOf, PAY_LABEL, payAmount, payState, paySums, type PaymentsConfig } from './payments'
+import { fmtPay, fmtPayNative, invoicesOf, PAY_LABEL, payAmount, payState, paySums, type PaymentsConfig } from './payments'
 import { eventPerTicket, reservedOf, salesByEvent, soldOf, ticketTotals, type EventSales, type TicketTotals } from './tickets'
 
 export const BRAND = {
@@ -110,11 +110,11 @@ function payCols(cfg: PaymentsConfig): XCol[] {
 function addPaymentsSheet(wb: any, rows: Launch[], meta: ExportMeta, pay: PaymentsConfig, font: (o?: Partial<{ size: number; bold: boolean; color: string; italic: boolean }>) => unknown) {
   const ps = wb.addWorksheet('Оплати', { views: [{ showGridLines: false }] })
   ps.columns = [{ width: 34 }, { width: 14 }, { width: 14 }, { width: 12 }, { width: 14 }]
-  const money = xlMoneyFmt('#,##0.00', pay.currency)
+  const money = xlMoneyFmt('#,##0.00')
   ps.getCell(1, 1).value = 'Оплата за запуски'
   ps.getCell(1, 1).font = font({ size: 14, bold: true, color: BRAND.ink })
   ps.getCell(2, 1).value = [meta.scope, meta.filters.length ? meta.filters.join(' · ') : 'усі запуски'].join('  ·  ') +
-    (pay.rate != null ? `  ·  ставка за замовчуванням ${fmtPay(pay.rate, pay)}` : '')
+    (pay.rate != null ? `  ·  ставка за замовчуванням ${fmtPayNative(pay.rate, pay)}` : '')
   ps.getCell(2, 1).font = font({ size: 9, color: BRAND.muted })
   const s = paySums(rows, pay)
   const head = (r: number, cells: string[]) => cells.forEach((h, i) => {
@@ -267,7 +267,7 @@ export async function exportXlsx(rows: Launch[], meta: ExportMeta, file: string)
         cell.font = font({ color: past ? BRAND.muted : BRAND.text, bold: j === 1 && !past })
       }
       if (c.kind === 'usd') cell.numFmt = xlMoneyFmt('#,##0.00')
-      if (c.kind === 'pay' && pay) cell.numFmt = xlMoneyFmt('#,##0.00', pay.currency)
+      if (c.kind === 'pay' && pay) cell.numFmt = xlMoneyFmt('#,##0.00')
       if (c.kind === 'int') cell.numFmt = '#,##0'
       if (c.kind === 'date') cell.numFmt = 'dd.mm.yyyy'
       cell.alignment = {
@@ -316,7 +316,7 @@ export async function exportXlsx(rows: Launch[], meta: ExportMeta, file: string)
   if (pay) {
     const c = tr.getCell(idx('Сума оплати'))
     c.value = sum('Сума оплати')
-    c.numFmt = xlMoneyFmt('#,##0.00', pay.currency)
+    c.numFmt = xlMoneyFmt('#,##0.00')
     c.alignment = { vertical: 'middle', horizontal: 'right' }
   }
 

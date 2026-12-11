@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import type { Launch } from '../types'
-import { fmtMoney } from './money'
+import { convert, displayCurrency, fmtMoney, loadRates } from './money'
 
 /** Статус оплати в базі; null — «авто»: до оплати, щойно запуск відбувся. */
 export type PayStatus = 'unpaid' | 'invoiced' | 'paid' | 'free'
@@ -33,7 +33,9 @@ export const PAY_SHORT: Record<PayState, string> = {
   free: 'без оплати',
 }
 
-type PayFields = Pick<Launch, 'pay_status' | 'pay_rate' | 'is_launched' | 'first_impression_date'> & { spent_usd?: number | null }
+type PayFields = Pick<Launch, 'pay_status' | 'pay_rate' | 'is_launched' | 'first_impression_date'> & {
+  spent_usd?: number | null; pay_paid_at?: string | null; pay_invoiced_at?: string | null
+}
 
 export function payState(r: PayFields): PayState {
   if (r.pay_status) return r.pay_status
@@ -41,13 +43,23 @@ export function payState(r: PayFields): PayState {
   return r.is_launched || r.first_impression_date || (r.spent_usd ?? 0) > 0 ? 'unpaid' : 'none'
 }
 
-/** Сума за запуск: власна ставка або ставка за замовчуванням; «без оплати» — 0. */
-export function payAmount(r: PayFields, cfg: PaymentsConfig): number {
+/** Сума за запуск у валюті оплат (у ній задано ставки): власна ставка або ставка за замовчуванням; «без оплати» — 0. */
+export function payAmountNative(r: PayFields, cfg: PaymentsConfig): number {
   if (payState(r) === 'free') return 0
   return r.pay_rate ?? cfg.rate ?? 0
 }
 
-export const fmtPay = (n: number | null | undefined, cfg: PaymentsConfig) => fmtMoney(n, cfg.currency)
+/** Сума за запуск у валюті показу: за курсом НБУ на день оплати, інакше на день рахунку, інакше — останнім курсом.
+ *  NaN — курсів ще немає (fmtPay покаже «…»). */
+export function payAmount(r: PayFields, cfg: PaymentsConfig): number {
+  const a = payAmountNative(r, cfg)
+  return a ? convert(a, cfg.currency, r.pay_paid_at ?? r.pay_invoiced_at ?? null) : a
+}
+
+/** Сума оплат у валюті показу (усі суми з payAmount / paySums / invoicesOf уже перераховані). */
+export const fmtPay = (n: number | null | undefined, _cfg?: PaymentsConfig) => fmtMoney(n)
+/** Ставка у валюті оплат — як її задано в «Налаштуваннях» чи в запуску. */
+export const fmtPayNative = (n: number | null | undefined, cfg: PaymentsConfig) => fmtMoney(n, cfg.currency)
 
 /** Підсумки по запусках: скільки до оплати, у виставлених рахунках і вже оплачено. */
 export function paySums(rows: PayFields[], cfg: PaymentsConfig) {
@@ -126,6 +138,10 @@ export function usePayments(): PaymentsConfig {
     else if (cache) setCfg(cache)
     return () => { listeners.delete(setCfg) }
   }, [])
+  // Оплати в іншій валюті, ніж показ, — потрібні курси НБУ
+  useEffect(() => {
+    if (cfg.enabled && cfg.currency !== displayCurrency()) loadRates().catch(() => {})
+  }, [cfg.enabled, cfg.currency])
   return cfg
 }
 

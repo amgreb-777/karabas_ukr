@@ -5,7 +5,7 @@ import { metaShort, showEnd } from '../lib/metaStatus'
 import { urlKey } from '../lib/urlSearch'
 import { parseTerms, termMatches } from '../lib/search'
 import { eventPerTicket, reservedOf, salesByEvent, soldOf, ticketTotals } from '../lib/tickets'
-import { curLabel, nativeLaunch } from '../lib/money'
+import { curLabel, displayCurrency, nativeLaunch } from '../lib/money'
 import { adsManagerUrl, daysUntil, download, eventTimeSource, fmtDate, fmtDateTime, fmtNum, fmtMoney, fmtMoneyCents, launchNo, monthKey, monthLabel, needsReport, toCsv, todayISO } from '../lib/format'
 import { Icon } from '../components/Icon'
 import LaunchEditor from '../components/LaunchEditor'
@@ -19,7 +19,7 @@ import { budgetOf, flight, InfoBar } from '../components/InfoBar'
 import ExportMenu, { type ExportFormat } from '../components/ExportMenu'
 import PaymentsDialog from '../components/Payments'
 import { groupLabel, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
-import { fmtPay, PAY_LABEL, PAY_SHORT, payAmount, payState, paySums, usePayments, type PayState } from '../lib/payments'
+import { fmtPay, fmtPayNative, PAY_LABEL, PAY_SHORT, payAmount, payAmountNative, payState, paySums, usePayments, type PayState } from '../lib/payments'
 
 type SortKey = 'row_no' | 'event_date' | 'start_date' | 'city' | 'event_name' | 'campaign_type' | 'daily_budget' | 'total_budget' | 'spent_usd' | 'tickets_sold' | 'status'
   | 'meta_status' | 'first_impression_date' | 'show_end' | 'event_time'
@@ -450,7 +450,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     const a = payAmount(r, payCfg)
     const tip = [
       PAY_LABEL[st],
-      st !== 'free' ? `Сума: ${a ? fmtPay(a, payCfg) : 'ставку не задано'}${r.pay_rate != null ? ' (власна ставка)' : ''}` : null,
+      st !== 'free' ? `Сума: ${a ? fmtPay(a, payCfg) : 'ставку не задано'}${a && payCfg.currency !== displayCurrency() ? ` = ${fmtPayNative(payAmountNative(r, payCfg), payCfg)} за курсом НБУ` : ''}${r.pay_rate != null ? ' (власна ставка)' : ''}` : null,
       r.pay_invoice ? `Рахунок: ${r.pay_invoice}` : null,
       r.pay_invoiced_at ? `Виставлено: ${fmtDate(r.pay_invoiced_at)}` : null,
       r.pay_paid_at ? `Оплачено: ${fmtDate(r.pay_paid_at)}` : null,
@@ -783,7 +783,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               <Th k="total_budget" className="num" tip={`Загальний бюджет на весь період, ${curLabel()}`}>Загальний</Th>
               <Th k="spent_usd" className="num" tip={`Фактичні витрати з Meta, ${curLabel()}.\nСмужка — частка використаного бюджету (загального або добовий × дні показів); жовта — перевитрата`}>Витрати META</Th>
               <Th k="tickets_sold" className="num th-wrap" tip={"Продано квитків на подію за звітами Karabas — лише фактично продані.\n«+N» — ще у реалізації (не продані), у вартість квитка не входять.\nСмужка — порівняно з топ-10% продажів серед показаних рядків (повна смужка)"}>Квитків продано</Th>
-              {payCfg.enabled && <th className="c-pay" title={`Оплата за запуск у ${payCfg.currency}: статус і сума`}>Оплата</th>}
+              {payCfg.enabled && <th className="c-pay" title={`Оплата за запуск: статус і сума, ${curLabel()}`}>Оплата</th>}
               <th className="c-check">Запуск</th>
               <th className="c-check">Звіт</th>
               <th className="c-rep" title="Посилання на групу оголошень в Ads Manager">Кабінет</th>
