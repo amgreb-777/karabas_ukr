@@ -73,6 +73,9 @@ function needsRates() {
   return (adAccountsNow() ?? []).some(a => a.currency !== cur)
 }
 
+/** Чи курси НБУ вже завантажені. */
+export const ratesLoaded = () => !!rates
+
 /** Курси НБУ з бази (усі дні) — завантажуються один раз за сеанс. */
 export function loadRates(): Promise<void> {
   if (rates) return Promise.resolve()

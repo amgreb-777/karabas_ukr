@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 import { accountFor } from './accounts'
-import { convert, displayCurrency, useMoneyVersion } from './money'
+import { convert, displayCurrency, loadRates, useMoneyVersion } from './money'
 
 export type AdsetSpend = {
   day: string
@@ -19,6 +19,9 @@ type State = { month: string | null; rows: AdsetSpend[] | null; since: string | 
 /** Витрати по групах оголошень по днях за календарні тижні (пн–нд), що перетинають місяць «YYYY-MM». */
 export function useAdsetSpend(month: string | null) {
   const [state, setState] = useState<State>({ month, rows: null, since: null, until: null, loading: !!month, error: null })
+
+  // Гривневі суми (spend_uah) потрібні завжди, навіть коли всі кабінети й показ в одній валюті
+  useEffect(() => { if (month) loadRates().catch(() => {}) }, [month])
 
   useEffect(() => {
     let alive = true

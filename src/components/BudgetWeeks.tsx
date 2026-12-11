@@ -8,7 +8,7 @@ import { BUDGET_CATEGORIES, budgetCategory, type BudgetCategory } from '../lib/b
 import { useAdsetSpend } from '../lib/adsetSpend'
 import { kyivDay, useDailySpend } from '../lib/accountSpend'
 import { fmtMoneyCents } from '../lib/format'
-import { curLabel, displayCurrency, useMoneyVersion } from '../lib/money'
+import { curLabel, displayCurrency, ratesLoaded, useMoneyVersion } from '../lib/money'
 
 const MONTHS_GEN = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня']
 const MONTHS_NOM = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень']
@@ -50,8 +50,8 @@ export default function BudgetWeeks({ period, launches }: { period: string; laun
   const today = kyivDay()
   useMoneyVersion()
   const cur = displayCurrency()
-  /** Другий рядок у гривнях — лише коли суми показано не в гривні. */
-  const showUah = cur !== 'UAH'
+  /** Другий рядок у гривнях — лише коли суми показано не в гривні і курси НБУ вже завантажені. */
+  const showUah = cur !== 'UAH' && ratesLoaded()
 
   const table = useMemo(() => {
     if (!month || !data.rows || !data.since || !data.until) return null
