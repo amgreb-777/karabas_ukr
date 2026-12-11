@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Launch, LaunchDraft } from '../types'
 import { fmtDate, fmtNum, launchNo, todayISO } from '../lib/format'
-import { fmtPay, invoicesOf, payAmount, payState, paySums, type Invoice, type PaymentsConfig } from '../lib/payments'
+import { fmtPay, fmtPayNative, invoicesOf, payAmount, payState, paySums, type Invoice, type PaymentsConfig } from '../lib/payments'
 import { Icon } from './Icon'
 
 type Tab = 'due' | 'invoices'
@@ -81,7 +81,7 @@ export default function PaymentsDialog({ rows, cfg, canEdit, scope, onClose, onO
         <div className="sr-head">
           <div>
             <h2 id="pay-title">Оплата за запуски</h2>
-            <p className="muted small">{scope}{cfg.rate != null ? ` · ставка за замовчуванням ${fmtPay(cfg.rate, cfg)}` : ' · ставку за замовчуванням не задано (Налаштування)'}</p>
+            <p className="muted small">{scope}{cfg.rate != null ? ` · ставка за замовчуванням ${fmtPayNative(cfg.rate, cfg)}` : ' · ставку за замовчуванням не задано (Налаштування)'}</p>
           </div>
           <button className="btn ghost icon-only" onClick={onClose} aria-label="Закрити"><Icon name="close" /></button>
         </div>

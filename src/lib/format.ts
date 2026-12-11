@@ -123,7 +123,7 @@ export function toCsv(rows: Launch[], pay?: PaymentsConfig): string {
     ['Примітка Meta', l => l.meta_comment],
     ...(pay ? [
       ['Оплата', l => (payState(l) === 'none' ? null : PAY_LABEL[payState(l)])],
-      [`Сума оплати, ${pay.currency}`, l => (payState(l) === 'none' || payState(l) === 'free' ? null : payAmount(l, pay))],
+      [`Сума оплати, ${curLabel()}`, l => (payState(l) === 'none' || payState(l) === 'free' ? null : payAmount(l, pay))],
       ['Рахунок', l => l.pay_invoice],
       ['Рахунок виставлено', l => fmtDate(l.pay_invoiced_at)],
       ['Оплачено', l => fmtDate(l.pay_paid_at)],

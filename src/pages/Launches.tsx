@@ -5,8 +5,8 @@ import { metaShort, showEnd } from '../lib/metaStatus'
 import { urlKey } from '../lib/urlSearch'
 import { parseTerms, termMatches } from '../lib/search'
 import { eventPerTicket, reservedOf, salesByEvent, soldOf, ticketTotals } from '../lib/tickets'
-import { curLabel, nativeLaunch } from '../lib/money'
-import { adsManagerUrl, daysUntil, download, eventTimeSource, fmtDate, fmtDateTime, fmtNum, fmtMoney, fmtMoneyCents, launchNo, monthKey, monthLabel, needsReport, TEATR_SOURCE, toCsv, todayISO } from '../lib/format'
+import { curLabel, displayCurrency, nativeLaunch } from '../lib/money'
+import { adsManagerUrl, daysUntil, download, eventTimeSource, fmtDate, fmtDateTime, fmtNum, fmtMoney, fmtMoneyCents, launchNo, monthKey, monthLabel, needsReport, toCsv, todayISO } from '../lib/format'
 import { Icon } from '../components/Icon'
 import LaunchEditor from '../components/LaunchEditor'
 import ReportButton from '../components/ReportButton'
@@ -18,8 +18,8 @@ import { cardHref, hasCard } from '../lib/launchCard'
 import { budgetOf, flight, InfoBar } from '../components/InfoBar'
 import ExportMenu, { type ExportFormat } from '../components/ExportMenu'
 import PaymentsDialog from '../components/Payments'
-import { useSheets } from '../lib/sheets'
-import { fmtPay, PAY_LABEL, PAY_SHORT, payAmount, payState, paySums, usePayments, type PayState } from '../lib/payments'
+import { groupLabel, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
+import { fmtPay, fmtPayNative, PAY_LABEL, PAY_SHORT, payAmount, payAmountNative, payState, paySums, usePayments, type PayState } from '../lib/payments'
 
 type SortKey = 'row_no' | 'event_date' | 'start_date' | 'city' | 'event_name' | 'campaign_type' | 'daily_budget' | 'total_budget' | 'spent_usd' | 'tickets_sold' | 'status'
   | 'meta_status' | 'first_impression_date' | 'show_end' | 'event_time'
@@ -34,7 +34,7 @@ export interface LaunchesIntent {
   period?: Period
   flag?: '' | 'not_launched' | 'not_reported'
   /** Фільтри дашборда, які переносяться в таблицю */
-  src?: '' | 'main' | 'teatr'
+  src?: string
   type?: string
   city?: string
   /** Місяць запуску (yyyy-mm) */
@@ -94,7 +94,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const thisYear = new Date().getFullYear()
   const year = yearSel ?? String(years.includes(thisYear) || !years.length ? thisYear : years[0])
   const rows = useMemo(() => (year ? allRows.filter(r => String(r.year) === year) : allRows), [allRows, year])
-  const hasTeatr = useMemo(() => allRows.some(r => r.source === TEATR_SOURCE), [allRows])
+  const srcGroups = useMemo(() => sourceGroups(allRows), [allRows])
   const sheets = useSheets()
   const yearTitle = year ? `Запуски ${year}` : 'Усі роки'
   const [syncing, setSyncing] = useState(false)
@@ -109,7 +109,9 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const [status, setStatus] = useState<string>(intent?.status ?? (intent?.openId ? '' : prefs.status ?? ''))
   const [type, setType] = useState<string>(intent?.type ?? (intent?.fromDashboard ? '' : prefs.type ?? ''))
   const [city, setCity] = useState<string>(intent?.city ?? '')
-  const [src, setSrc] = useState<'' | 'main' | 'teatr'>(intent?.src ?? (intent?.openId || intent?.flag !== undefined ? '' : prefs.src ?? ''))
+  const [srcSel, setSrc] = useState<string>(intent?.src ?? (intent?.openId || intent?.flag !== undefined ? '' : prefs.src ?? ''))
+  // Збережена таблиця, якої вже немає в даних, не фільтрує
+  const src = srcGroups.some(([g]) => g === srcSel) ? srcSel : ''
   const [month, setMonth] = useState<string>('')
   const [startMonth, setStartMonth] = useState<string>(intent?.startMonth ?? '')
   /** Банер «відкрито з дашборда» — доки користувач його не закрив */
@@ -146,9 +148,9 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
 
   useEffect(() => {
     try {
-      localStorage.setItem('launches-prefs', JSON.stringify({ status, type, period, sort, pageSize, src }))
+      localStorage.setItem('launches-prefs', JSON.stringify({ status, type, period, sort, pageSize, src: srcSel }))
     } catch { /* ignore */ }
-  }, [status, type, period, sort, pageSize, src])
+  }, [status, type, period, sort, pageSize, srcSel])
 
   useEffect(() => setPage(0), [year, q, status, type, city, month, startMonth, etime, hasRep, period, flag, sort, pageSize, src, payF])
 
@@ -167,7 +169,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     const terms = parseTerms(q)
     return (r: Launch, skip?: Facet) => {
       if (status && r.status !== status) return false
-      if (src && (r.source === TEATR_SOURCE) !== (src === 'teatr')) return false
+      if (src && sourceGroup(r.source) !== src) return false
       if (skip !== 'type' && type && r.campaign_type !== type) return false
       if (skip !== 'city' && city && r.city !== city) return false
       if (skip !== 'month' && month && monthKey(r.event_date) !== month) return false
@@ -448,7 +450,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     const a = payAmount(r, payCfg)
     const tip = [
       PAY_LABEL[st],
-      st !== 'free' ? `Сума: ${a ? fmtPay(a, payCfg) : 'ставку не задано'}${r.pay_rate != null ? ' (власна ставка)' : ''}` : null,
+      st !== 'free' ? `Сума: ${a ? fmtPay(a, payCfg) : 'ставку не задано'}${a && payCfg.currency !== displayCurrency() ? ` = ${fmtPayNative(payAmountNative(r, payCfg), payCfg)} за курсом НБУ` : ''}${r.pay_rate != null ? ' (власна ставка)' : ''}` : null,
       r.pay_invoice ? `Рахунок: ${r.pay_invoice}` : null,
       r.pay_invoiced_at ? `Виставлено: ${fmtDate(r.pay_invoiced_at)}` : null,
       r.pay_paid_at ? `Оплачено: ${fmtDate(r.pay_paid_at)}` : null,
@@ -493,7 +495,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   /** Активні фільтри людською мовою — для шапки експортованих файлів */
   const filterLabels = () => [
     q.trim() && `пошук «${q.trim()}»`,
-    src && (src === 'teatr' ? 'таблиця teatr.org' : 'основна таблиця'),
+    src && `таблиця: ${groupLabel(src)}`,
     status && `статус: ${status === 'в показе' ? 'в показі' : status}`,
     type && `тип РК: ${type}`,
     city && `місто: ${city}`,
@@ -619,11 +621,10 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       </div>
 
       <div className={'filters' + (showFilters ? ' open' : '')}>
-        {hasTeatr && (
-          <select value={src} onChange={e => setSrc(e.target.value as typeof src)} aria-label="Таблиця">
+        {srcGroups.length > 1 && (
+          <select value={src} onChange={e => setSrc(e.target.value)} aria-label="Таблиця">
             <option value="">Усі таблиці</option>
-            <option value="main">Основна таблиця</option>
-            <option value="teatr">teatr.org (додаткова)</option>
+            {srcGroups.map(([g, n]) => <option key={g} value={g}>{groupLabel(g)} · {n}</option>)}
           </select>
         )}
         <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Статус">
@@ -782,7 +783,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               <Th k="total_budget" className="num" tip={`Загальний бюджет на весь період, ${curLabel()}`}>Загальний</Th>
               <Th k="spent_usd" className="num" tip={`Фактичні витрати з Meta, ${curLabel()}.\nСмужка — частка використаного бюджету (загального або добовий × дні показів); жовта — перевитрата`}>Витрати META</Th>
               <Th k="tickets_sold" className="num th-wrap" tip={"Продано квитків на подію за звітами Karabas — лише фактично продані.\n«+N» — ще у реалізації (не продані), у вартість квитка не входять.\nСмужка — порівняно з топ-10% продажів серед показаних рядків (повна смужка)"}>Квитків продано</Th>
-              {payCfg.enabled && <th className="c-pay" title={`Оплата за запуск у ${payCfg.currency}: статус і сума`}>Оплата</th>}
+              {payCfg.enabled && <th className="c-pay" title={`Оплата за запуск: статус і сума, ${curLabel()}`}>Оплата</th>}
               <th className="c-check">Запуск</th>
               <th className="c-check">Звіт</th>
               <th className="c-rep" title="Посилання на групу оголошень в Ads Manager">Кабінет</th>

@@ -22,7 +22,13 @@ let chosen: string | null = (() => {
 })()
 let version = 0
 const listeners = new Set<(v: number) => void>()
-const bump = () => { version++; listeners.forEach(f => f(version)) }
+const bump = () => { version++; markCurrency(); listeners.forEach(f => f(version)) }
+/** Тон сторінки за валютою показу — html[data-currency] (кольори в styles.css). */
+function markCurrency() {
+  // Поки кабінети не завантажені, валюта ще невідома — лишаємо нейтральний тон
+  if (!adAccountsNow()) return
+  try { document.documentElement.dataset.currency = displayCurrency() } catch { /* немає DOM */ }
+}
 // Валюта запусків залежить від кабінетів — після їх (пере)завантаження все перераховуємо
 onAdAccounts(() => {
   bump()
