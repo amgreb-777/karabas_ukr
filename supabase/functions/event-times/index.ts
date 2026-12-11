@@ -122,7 +122,7 @@ Deno.serve(async req => {
 
   const { data, error } = await admin.from('launches')
     .select('id, row_no, source, event_name, event_date, event_url, event_time, event_time_source, tickets_detail')
-    .gte('event_date', today).in('source', ['sheet_2026', 'sheet_teatr']).order('event_date').limit(2000)
+    .gte('event_date', today).order('event_date').limit(2000)
   if (error) return json({ error: error.message }, 500)
   const rows = (data ?? []) as Row[]
   const todo = rows.filter(r => r.event_time_source !== 'manual' && (all || !r.event_time))
@@ -132,7 +132,7 @@ Deno.serve(async req => {
 
   // teatr.org — спершу графа «Час події» таблиці, далі час у назві («… 15:00», «/ 16:00»), далі сторінка події
   const teatr = todo.filter(r => r.source === 'sheet_teatr')
-  const needPage: Row[] = todo.filter(r => r.source === 'sheet_2026')
+  const needPage: Row[] = todo.filter(r => r.source !== 'sheet_teatr')
   let teatrErr: string | null = null
   if (teatr.length) {
     const byNo = new Map<number, string>()
@@ -150,7 +150,7 @@ Deno.serve(async req => {
 
   // Сторінки karabas.com (одна сторінка може бути в кількох запусках)
   const pageUrl = (u: string) => u.trim().replace(/\/order\/?$/, '/').replace(/[?#].*$/, '')
-  const okUrl = (u: string | null): u is string => !!u && /^https:\/\/[a-z0-9-]+\.karabas\.com\//i.test(u.trim())
+  const okUrl = (u: string | null): u is string => !!u && /^https:\/\/([a-z0-9-]+\.)?karabas\.(com|co|pl|de|ch|cz|dk|it|es)\//i.test(u.trim())
   const urls = [...new Set(needPage.map(r => r.event_url).filter(okUrl).map(pageUrl))]
   const pages = new Map<string, string | { error: string }>()
   for (let i = 0; i < urls.length; i += CONCURRENCY) {
