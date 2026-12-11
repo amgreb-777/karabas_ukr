@@ -10,6 +10,7 @@ import { ColumnChart } from '../components/Charts'
 import { Icon } from '../components/Icon'
 import AdsetAds from '../components/AdsetAds'
 import { withSymbol } from '../lib/money'
+import { sourceLabel } from '../lib/sheets'
 
 const WEEKDAY = new Intl.DateTimeFormat('uk-UA', { weekday: 'short', timeZone: 'UTC' })
 const weekday = (iso: string) => WEEKDAY.format(new Date(iso.slice(0, 10) + 'T00:00:00Z'))
@@ -183,7 +184,7 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
       </div>
 
       <header className="lc-head">
-        <p className="muted small">№{launchNo(l)} · {l.source === TEATR_SOURCE ? 'teatr.org' : 'Таблиця 2026'}{l.campaign_type ? ` · ${l.campaign_type}` : ''}</p>
+        <p className="muted small">№{launchNo(l)} · {l.source === TEATR_SOURCE ? 'teatr.org' : `${sourceLabel(l.source, false)} · ${l.year}`}{l.campaign_type ? ` · ${l.campaign_type}` : ''}</p>
         <h1>{l.event_name ?? 'Без назви'}</h1>
         <div className="lc-sub">
           <span><Icon name="calendar" size={15} />{l.event_date ? `${weekday(l.event_date)}, ${fmtDate(l.event_date)}` : '—'}{l.event_time && <b className="etime-strong" title={`Час події ${eventTimeSource(l.event_time_source)}`}>{l.event_time}</b>}</span>

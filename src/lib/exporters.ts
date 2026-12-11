@@ -4,8 +4,9 @@
  * Стиль — мінімалістичний, у фірмових кольорах Карабаса: білий, графітовий, коралово-червоний акцент.
  */
 import type { Launch } from '../types'
-import { adsManagerUrl, campaignName, fmtDate, fmtDateTime, fmtNum, fmtMoney, launchNo, TEATR_SOURCE, todayISO } from './format'
+import { adsManagerUrl, campaignName, fmtDate, fmtDateTime, fmtNum, fmtMoney, launchNo, todayISO } from './format'
 import { xlMoneyFmt } from './money'
+import { sourceLabel } from './sheets'
 import { metaShort, showEnd } from './metaStatus'
 import { budgetOf } from '../components/InfoBar'
 import { fmtPay, invoicesOf, PAY_LABEL, payAmount, payState, paySums, type PaymentsConfig } from './payments'
@@ -89,7 +90,7 @@ const XCOLS_BASE: XCol[] = [
   { h: 'ID групи (ad set)', w: 19, kind: 'text', get: l => l.adset_id },
   { h: 'Ads Manager', w: 12, kind: 'link', get: l => adsManagerUrl(l) },
   { h: 'Сторінка події', w: 12, kind: 'link', get: l => l.event_url },
-  { h: 'Таблиця', w: 10, kind: 'text', get: l => (l.source === TEATR_SOURCE ? 'teatr.org' : 'основна') },
+  { h: 'Таблиця', w: 10, kind: 'text', get: l => sourceLabel(l.source) },
   { h: 'Примітка', w: 30, kind: 'wrap', get: l => l.note },
 ]
 

@@ -1163,6 +1163,11 @@ a.no-link:hover { border-bottom-style: solid; }
 .set-add h4 { margin: 0; font-size: 14px; }
 .set-add p { margin: 0; }
 .set-add-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.set-add-row.three { grid-template-columns: minmax(0, 1fr) auto auto; }
+.set-add-row select { max-width: 240px; }
+.warn-text { color: var(--warning); margin: 0; }
+.set-unmatched { margin: 4px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+.set-unmatched li { overflow-wrap: anywhere; }
 .set-preview { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
 .set-preview > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .set-label { margin-top: 4px; max-width: 360px; }
@@ -1172,7 +1177,8 @@ a.no-link:hover { border-bottom-style: solid; }
   .set-list li { flex-wrap: wrap; }
   .set-actions { width: 100%; justify-content: flex-end; }
   .set-toggle span { display: inline; }
-  .set-add-row { grid-template-columns: 1fr; }
+  .set-add-row, .set-add-row.three { grid-template-columns: 1fr; }
+  .set-add-row select { max-width: none; }
 }
 
 /* Перемикач валюти в шапці: кнопка з символом, поверх — прозорий системний select */

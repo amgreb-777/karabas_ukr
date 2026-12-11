@@ -3,6 +3,7 @@ import { supabase } from '../supabase'
 import type { Launch } from '../types'
 import type { LaunchStats } from './launchCard'
 import { fmtDateTime } from './format'
+import { sourceLabel } from './sheets'
 
 /** Час останніх успішних автоматичних/ручних імпортів (з журналу дій, доступний усім учасникам). */
 export interface SyncFreshness { sheets: string | null; sales: string | null; spend: string | null; stats: string | null }
@@ -83,7 +84,7 @@ const SHEET_LABEL: Record<string, string> = {
 }
 /** Google Sheets: назва, дати, бюджет, тип РК. */
 export function sheetsSource(l: Launch, fr: SyncFreshness | null): SourceInfo {
-  const sheet = SHEET_LABEL[l.source] ?? l.source
+  const sheet = SHEET_LABEL[l.source] ?? sourceLabel(l.source, false)
   const where = `${sheet}, рядок ${l.row_no}`
   if (!fr?.sheets) return { state: 'ok', text: where }
   const age = Date.now() - Date.parse(fr.sheets)

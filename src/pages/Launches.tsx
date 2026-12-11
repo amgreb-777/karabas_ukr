@@ -18,6 +18,7 @@ import { cardHref, hasCard } from '../lib/launchCard'
 import { budgetOf, flight, InfoBar } from '../components/InfoBar'
 import ExportMenu, { type ExportFormat } from '../components/ExportMenu'
 import PaymentsDialog from '../components/Payments'
+import { useSheets } from '../lib/sheets'
 import { fmtPay, PAY_LABEL, PAY_SHORT, payAmount, payState, paySums, usePayments, type PayState } from '../lib/payments'
 
 type SortKey = 'row_no' | 'event_date' | 'start_date' | 'city' | 'event_name' | 'campaign_type' | 'daily_budget' | 'total_budget' | 'spent_usd' | 'tickets_sold' | 'status'
@@ -25,7 +26,6 @@ type SortKey = 'row_no' | 'event_date' | 'start_date' | 'city' | 'event_name' | 
 type Period = 'all' | 'upcoming' | 'past'
 
 /** Розділ «Запуски» показує лише таблицю цього року (попередні роки — на дашборді). */
-export const LAUNCHES_YEAR = 2026
 
 /** Перехід з дашборду: відкрити конкретний запуск або таблицю з готовими фільтрами. */
 export interface LaunchesIntent {
@@ -88,7 +88,15 @@ function matchTime(r: Launch, f: string) {
 }
 
 export default function Launches({ rows: allRows, loading, canEdit, update, updateMany, create, remove, reports, reload, intent }: Props) {
-  const rows = useMemo(() => allRows.filter(r => r.year === LAUNCHES_YEAR), [allRows])
+  // Рік запуску (за датою задачі): за замовчуванням поточний, якщо він є в даних, інакше — останній; '' — усі роки
+  const years = useMemo(() => [...new Set(allRows.map(r => r.year))].sort((a, b) => b - a), [allRows])
+  const [yearSel, setYearSel] = useState<string | null>(intent?.fromDashboard ? intent.fromDashboard.year : null)
+  const thisYear = new Date().getFullYear()
+  const year = yearSel ?? String(years.includes(thisYear) || !years.length ? thisYear : years[0])
+  const rows = useMemo(() => (year ? allRows.filter(r => String(r.year) === year) : allRows), [allRows, year])
+  const hasTeatr = useMemo(() => allRows.some(r => r.source === TEATR_SOURCE), [allRows])
+  const sheets = useSheets()
+  const yearTitle = year ? `Запуски ${year}` : 'Усі роки'
   const [syncing, setSyncing] = useState(false)
   const [spendReport, setSpendReport] = useState<SpendReport | null>(null)
   const [sheetSync, setSheetSync] = useState(false)
@@ -98,7 +106,6 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const lastSync = useMemo(() => rows.reduce<string | null>((m, r) => (r.spent_synced_at && (!m || r.spent_synced_at > m) ? r.spent_synced_at : m), null), [rows])
   const prefs = useMemo(loadPrefs, [])
   const [q, setQ] = useState('')
-  const year = String(LAUNCHES_YEAR)
   const [status, setStatus] = useState<string>(intent?.status ?? (intent?.openId ? '' : prefs.status ?? ''))
   const [type, setType] = useState<string>(intent?.type ?? (intent?.fromDashboard ? '' : prefs.type ?? ''))
   const [city, setCity] = useState<string>(intent?.city ?? '')
@@ -129,12 +136,13 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const opened = useRef<LaunchesIntent | null>(null)
   useEffect(() => {
     if (opened.current === intent || !intent?.openId) return
-    const r = rows.find(x => x.id === intent.openId)
+    const r = allRows.find(x => x.id === intent.openId)
     if (r) {
       opened.current = intent
+      if (year && String(r.year) !== year) setYearSel(String(r.year))
       setEditing(r)
     }
-  }, [rows, intent])
+  }, [allRows, intent, year])
 
   useEffect(() => {
     try {
@@ -142,7 +150,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     } catch { /* ignore */ }
   }, [status, type, period, sort, pageSize, src])
 
-  useEffect(() => setPage(0), [q, status, type, city, month, startMonth, etime, hasRep, period, flag, sort, pageSize, src, payF])
+  useEffect(() => setPage(0), [year, q, status, type, city, month, startMonth, etime, hasRep, period, flag, sort, pageSize, src, payF])
 
   useEffect(() => {
     if (!toast) return
@@ -499,7 +507,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   ].filter(Boolean) as string[]
 
   async function exportAs(fmt: ExportFormat) {
-    const file = `zapusky-karabas-${year}-${today}.${fmt}`
+    const file = `zapusky-karabas-${year || 'vsi-roky'}-${today}.${fmt}`
     if (fmt === 'csv') {
       download(file, toCsv(filtered, payCfg.enabled ? payCfg : undefined))
       logActivity('export.csv', null, { file, rows: filtered.length })
@@ -508,7 +516,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     setExporting(fmt)
     try {
       const ex = await import('../lib/exporters')
-      const meta = { scope: `Таблиця ${LAUNCHES_YEAR}`, filters: filterLabels(), lastSpend: lastSync, lastSales, payments: payCfg.enabled ? payCfg : undefined }
+      const meta = { scope: yearTitle, filters: filterLabels(), lastSpend: lastSync, lastSales, payments: payCfg.enabled ? payCfg : undefined }
       if (fmt === 'xlsx') await ex.exportXlsx(filtered, meta, file)
       else await ex.exportPdf(filtered, meta, file)
       logActivity(fmt === 'xlsx' ? 'export.xlsx' : 'export.pdf', null, { file, rows: filtered.length })
@@ -536,7 +544,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       <div className="page-head">
         <div>
           <h1>Запуски</h1>
-          <p className="muted">{loading ? 'Завантаження…' : `Таблиця ${LAUNCHES_YEAR} · ${fmtNum(filtered.length)} з ${fmtNum(rows.length)} записів`}
+          <p className="muted">{loading ? 'Завантаження…' : `${yearTitle} · ${fmtNum(filtered.length)} з ${fmtNum(rows.length)} записів`}
             {!loading && lastSync && <span className="hide-sm"> · витрати з Meta: {fmtDateTime(lastSync)}</span>}</p>
         </div>
         <div className="head-actions">
@@ -552,7 +560,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               disabled={sheetSync}
               onClick={syncSheets}
               aria-label="Синхронізувати з робочими таблицями"
-              title={'Підтягнути нові рядки з робочих Google-таблиць «Карабас target UKR» і «запуски teatr.org» та доповнити порожні поля наявних запусків.\nПравки, зроблені в застосунку, не перезаписуються. Автоматично — щодня о 9:00.'}
+              title={`Підтягнути нові рядки з робочих Google-таблиць${sheets.filter(x => x.active).length ? ' ' + sheets.filter(x => x.active).map(x => `«${x.label}»`).join(', ') : ''} та доповнити порожні поля наявних запусків.\nПравки, зроблені в застосунку, не перезаписуються. Автоматично — щодня о 9:00. Список таблиць — у «Налаштуваннях».`}
             >
               <Icon name="table" className={sheetSync ? 'pulse' : undefined} /><span className="hide-sm">{sheetSync ? 'Синхронізую…' : 'Синхронізувати з таблицями'}</span><span className="show-sm">Таблиці</span>
             </button>
@@ -592,6 +600,12 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
           <Icon name="search" size={16} />
           <input type="search" placeholder="Пошук через кому: посилання, місто, дата 13.12…" title="Кілька умов через кому — показуються запуски, що підходять під усі. Напр.: kyiv.karabas.com/назва-події, Київ, 13.12 (дата події: 13.12, 13.12.2026, 12.2026)" value={q} onChange={e => setQ(e.target.value)} />
         </label>
+        {years.length > 1 && (
+          <select className="year-select" value={year} onChange={e => setYearSel(e.target.value)} aria-label="Рік запуску" title="Рік запуску (за датою задачі)">
+            {years.map(y => <option key={y} value={String(y)}>{y}</option>)}
+            <option value="">Усі роки</option>
+          </select>
+        )}
         <div className="seg" role="group" aria-label="Період">
           {(['all', 'upcoming', 'past'] as Period[]).map(p => (
             <button key={p} className={period === p ? 'on' : ''} onClick={() => setPeriod(p)}>
@@ -605,11 +619,13 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       </div>
 
       <div className={'filters' + (showFilters ? ' open' : '')}>
-        <select value={src} onChange={e => setSrc(e.target.value as typeof src)} aria-label="Таблиця">
-          <option value="">Усі таблиці</option>
-          <option value="main">Основна таблиця</option>
-          <option value="teatr">teatr.org (додаткова)</option>
-        </select>
+        {hasTeatr && (
+          <select value={src} onChange={e => setSrc(e.target.value as typeof src)} aria-label="Таблиця">
+            <option value="">Усі таблиці</option>
+            <option value="main">Основна таблиця</option>
+            <option value="teatr">teatr.org (додаткова)</option>
+          </select>
+        )}
         <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Статус">
           <option value="">Усі статуси</option>
           <option value="в показе">В показі</option>
@@ -679,7 +695,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
             {filterLabels().length ? <>Фільтри: {filterLabels().join(' · ')}</> : 'Без фільтрів'}
             <span className="muted"> — показано {fmtNum(filtered.length)} з {fmtNum(rows.length)} запусків</span>
             {fromDash && fromDash.count !== filtered.length && (
-              <span className="muted"> (на дашборді було {fmtNum(fromDash.count)}{fromDash.year !== String(LAUNCHES_YEAR) ? `; таблиця показує лише ${LAUNCHES_YEAR} рік, а на дашборді обрано ${fromDash.year || 'усі роки'}` : ''})</span>
+              <span className="muted"> (на дашборді було {fmtNum(fromDash.count)}{fromDash.year !== year ? `; тут обрано ${year || 'усі роки'}, а на дашборді — ${fromDash.year || 'усі роки'}` : ''})</span>
             )}
           </span>
           {(activeFilters > 0 || q.trim()) && <button className="btn ghost small" onClick={() => { resetFilters(); setFromDash(null) }}>Скинути</button>}
@@ -956,7 +972,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
           rows={filtered}
           cfg={payCfg}
           canEdit={canEdit}
-          scope={filterLabels().length ? `За фільтрами: ${filterLabels().join(' · ')} · ${fmtNum(filtered.length)} запусків` : `Усі запуски ${LAUNCHES_YEAR} · ${fmtNum(filtered.length)}`}
+          scope={filterLabels().length ? `За фільтрами: ${filterLabels().join(' · ')} · ${fmtNum(filtered.length)} запусків` : `${year ? `Усі запуски ${year}` : 'Усі запуски за всі роки'} · ${fmtNum(filtered.length)}`}
           onClose={() => setShowPay(false)}
           onOpen={id => {
             const r = rows.find(x => x.id === id)

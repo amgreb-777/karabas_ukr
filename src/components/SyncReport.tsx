@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { fmtDate, fmtDateTime, fmtNum, launchNo } from '../lib/format'
 import { FIELD_LABELS, type LaunchSnap, type SyncReport, type SyncSheet } from '../lib/activity'
 import { Icon } from './Icon'
+import { sourceLabel } from '../lib/sheets'
 
 const SHOWN = 30
 
@@ -43,7 +44,7 @@ export default function SyncReportDialog({ report, onClose, onOpen }: {
                   <button className="sr-row sr-row-status" onClick={() => onOpen(l)} title="Відкрити запуск">
                     <span className="sr-no">№{launchNo(l)}</span>
                     <Name l={l} />
-                    <span className="sr-sum muted small">{l.source === 'sheet_teatr' ? 'teatr.org' : 'основна'}</span>
+                    <span className="sr-sum muted small">{sourceLabel(l.source)}</span>
                   </button>
                 </li>
               ))}

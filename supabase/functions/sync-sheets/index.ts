@@ -1,5 +1,7 @@
-// Синхронізація з робочими Google-таблицями: основна «Карабас target UKR» (аркуш «Запуски Карабас 2026»)
-// і додаткова «запуски teatr.org» (аркуш «Karabas»).
+// Синхронізація з робочими Google-таблицями. Список таблиць — workspace_config.sheets (Налаштування);
+// якщо його немає — українські: основна «Карабас target UKR» (аркуш «Запуски Карабас 2026») і «запуски teatr.org».
+// Формати: ua_main, ua_teatr, eu_region («Запуски Карабас REGION»: ID групи немає — групу Meta шукаємо за назвою з колонки K).
+// { "check_sheet": { id, gid, format } } — лише прочитати таблицю й показати, що з неї вийде (без запису; власник).
 // • нові рядки таблиць, яких ще немає в базі, додаються як запуски;
 // • в наявних запусках (події не старші за FILL_DAYS днів) заповнюються лише ПОРОЖНІ поля —
 //   правки, зроблені в застосунку, ніколи не перезаписуються.
@@ -27,19 +29,32 @@ const NEW_WINDOW = 150 // нові рядки шукаємо серед оста
 const FILL_DAYS = 45 // дозаповнюємо запуски з подіями від (сьогодні − N днів)
 const CRON_OVERWRITE_DAYS = 60 // щоденний запуск перезаписує з таблиць запуски зі стартом РК від (сьогодні − N днів)
 
-type Sheet = { key: 'main' | 'teatr'; source: string; label: string; id: string; gid: string; url: string }
-const SHEETS: Sheet[] = [
-  {
-    key: 'main', source: 'sheet_2026', label: 'Карабас target UKR',
-    id: '1yDGi700W4LJoU-e_b11-I5Yc9B2A1HrPI4VVCdz6gdQ', gid: '1629498957',
-    url: 'https://docs.google.com/spreadsheets/d/1yDGi700W4LJoU-e_b11-I5Yc9B2A1HrPI4VVCdz6gdQ/edit#gid=1629498957',
-  },
-  {
-    key: 'teatr', source: 'sheet_teatr', label: 'запуски teatr.org',
-    id: '1QE9nhxw9qzhxIL-qoq6gaGj21SOEyGgLr1ZVGMqQHCU', gid: '0',
-    url: 'https://docs.google.com/spreadsheets/d/1QE9nhxw9qzhxIL-qoq6gaGj21SOEyGgLr1ZVGMqQHCU/edit#gid=0',
-  },
+type Format = 'ua_main' | 'ua_teatr' | 'eu_region'
+const FORMATS: Format[] = ['ua_main', 'ua_teatr', 'eu_region']
+type Sheet = { key: string; source: string; label: string; id: string; gid: string; format: Format; active?: boolean }
+const DEFAULT_SHEETS: Sheet[] = [
+  { key: 'main', source: 'sheet_2026', label: 'Карабас target UKR', id: '1yDGi700W4LJoU-e_b11-I5Yc9B2A1HrPI4VVCdz6gdQ', gid: '1629498957', format: 'ua_main' },
+  { key: 'teatr', source: 'sheet_teatr', label: 'запуски teatr.org', id: '1QE9nhxw9qzhxIL-qoq6gaGj21SOEyGgLr1ZVGMqQHCU', gid: '0', format: 'ua_teatr' },
 ]
+const sheetUrl = (s: Pick<Sheet, 'id' | 'gid'>) => `https://docs.google.com/spreadsheets/d/${s.id}/edit#gid=${s.gid}`
+const GRAPH = `https://graph.facebook.com/${Deno.env.get('META_API_VERSION') ?? 'v26.0'}`
+
+/** Таблиці простору з налаштувань; без налаштувань — українські за замовчуванням. */
+function validSheet(x: unknown): Sheet | null {
+  const o = (x ?? {}) as Record<string, unknown>
+  const id = String(o.id ?? '').trim(), gid = String(o.gid ?? '0').trim(), format = String(o.format ?? '') as Format
+  if (!/^[\w-]{20,80}$/.test(id) || !/^\d{1,12}$/.test(gid) || !FORMATS.includes(format)) return null
+  const source = String(o.source ?? '').trim()
+  if (!/^[a-z0-9_]{2,40}$/.test(source)) return null
+  return { key: String(o.key ?? source), source, label: String(o.label ?? '').trim() || source, id, gid, format, active: o.active !== false }
+}
+// deno-lint-ignore no-explicit-any
+async function loadSheets(admin: any): Promise<Sheet[]> {
+  const { data, error } = await admin.from('workspace_config').select('value').eq('key', 'sheets').maybeSingle()
+  if (error || !data?.value) return DEFAULT_SHEETS
+  const list = (Array.isArray(data.value.sheets) ? data.value.sheets : []).map(validSheet).filter(Boolean) as Sheet[]
+  return list.filter(s => s.active !== false)
+}
 
 type L = Record<string, unknown> & { row_no: number }
 
@@ -150,12 +165,177 @@ function teatrRow(r: string[]): L | null {
   }
 }
 
+// ───────── Європейська таблиця «Запуски Карабас REGION» ─────────
+// A №, B тип РК / кабінет (Karabas Region, Go2Show), C задача, D старт РК, E дата події, G назва, H час (або країна / майданчик),
+// I місто, J URL, K назва групи в Meta («Місто / 23.12.2026 / Подія / 20:00»), L статус, M добовий, N загальний,
+// O крео, P ставка за запуск, Q оплата, R примітка (бюджет, таргетинг), S… — службові позначки.
+// Номери в колонці A наприкінці дублюються, тож № запуску — порядковий номер рядка даних.
+
+const TIME_RE = /^(\d{1,2})[:\-.](\d{2})$/
+const normTime = (x?: string | null) => {
+  const m = (x ?? '').trim().match(TIME_RE)
+  return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null
+}
+/** «05.12», «05.12.26», «05.12.2026» → найближча до anchor дата (after — не раніше за anchor − 7 днів). */
+function nearDate(x: string | undefined, anchor: Date | null, after = false): Date | null {
+  const m = (x ?? '').trim().match(/^(\d{1,2})[.,](\d{1,2})(?:[.,](\d{2,4}))?$/)
+  if (!m) return null
+  if (m[3]) { const y = +m[3]; return ymd(y < 100 ? y + 2000 : y, +m[2], +m[1]) }
+  const a = anchor ?? new Date()
+  let best: Date | null = null
+  for (const y of [a.getUTCFullYear() - 1, a.getUTCFullYear(), a.getUTCFullYear() + 1]) {
+    const c = ymd(y, +m[2], +m[1])
+    if (!c) continue
+    if (after && c.getTime() < a.getTime() - 7 * DAY) continue
+    if (!best || Math.abs(c.getTime() - a.getTime()) < Math.abs(best.getTime() - a.getTime())) best = c
+  }
+  return best
+}
+/** Бюджет «88», «25зл», «20 ZL», «180уе», «$15» → число; з іншою валютою чи текстом — у примітку. */
+function budgetVal(x?: string): { n: number | null; note: string | null } {
+  const s = str(x)
+  if (!s || s.startsWith('#')) return { n: null, note: null }
+  const m = s.replace(/[\s ]/g, '').match(/^\$?(\d+(?:[.,]\d+)?)(зл|zl|pln|уе|у\.е\.?|usd|\$)?\.?$/i)
+  return m ? { n: Math.round(Number(m[1].replace(',', '.')) * 100) / 100, note: null } : { n: null, note: s }
+}
+/** Колонка «Оплата»: «оплачено 19,03,2026», «рахунок від 8-10-2026 оплачено 23.10», «счет віставлен / 11-10», TRUE. */
+function payText(raw: string | undefined, anchor: Date | null): Record<string, unknown> {
+  const s = (raw ?? '').trim()
+  const low = s.toLowerCase()
+  if (!s || low === 'false') return {}
+  if (low === 'true') return { pay_status: 'paid' }
+  const dates = [...s.matchAll(/(\d{1,2})[.,\-/](\d{1,2})(?:[.,\-/](\d{2,4}))?/g)].map(m => iso(nearDate(`${m[1]}.${m[2]}${m[3] ? '.' + m[3] : ''}`, anchor, true)))
+  const paid = /оплач|оплоч|paid/.test(low)
+  const inv = /сч[её]т|счте|рахун|invoice|faktur/.test(low)
+  if (paid && inv) return { pay_status: 'paid', pay_invoice: s.replace(/\s*оплач.*$/i, '').trim() || null, pay_invoiced_at: dates[0] ?? null, pay_paid_at: dates[1] ?? null }
+  if (paid) return { pay_status: 'paid', pay_paid_at: dates[0] ?? null }
+  if (inv) return { pay_status: 'invoiced', pay_invoice: s, pay_invoiced_at: dates[0] ?? null }
+  if (/^\d{1,2}[.,]\d{1,2}([.,]\d{2,4})?$/.test(s)) return { pay_status: 'paid', pay_paid_at: dates[0] ?? null } // лише дата — день оплати
+  return {}
+}
+
+function regionRows(raw: string[][], source: string): L[] {
+  // Дата події з роком — опора для дат без року в сусідніх рядках
+  const full = raw.map(r => fullDate(r[4]))
+  const ref: (Date | null)[] = full.slice()
+  for (let i = 1; i < ref.length; i++) if (!ref[i]) ref[i] = ref[i - 1]
+  for (let i = ref.length - 2; i >= 0; i--) if (!full[i] && !ref[i]) ref[i] = ref[i + 1]
+  const out: L[] = []
+  raw.forEach((r, i) => {
+    const name0 = str(r[6]), url = str(r[9])
+    if (!name0 && !url) return
+    const anchor = full[i] ?? ref[i]
+    const start = nearDate(r[3], anchor)
+    const task = nearDate(r[2], start ?? anchor)
+    const ev = full[i] ?? nearDate(r[4], start ?? anchor, true)
+    // Час: колонка H або « / 17:00» у кінці назви
+    let name = name0
+    let time = normTime(r[7])
+    const tail = name?.match(/\s*\/\s*(\d{1,2}[:\-.]\d{2})\s*$/)
+    if (tail) { time = time ?? normTime(tail[1]); name = name!.slice(0, tail.index).trim() }
+    const notes: string[] = []
+    if (!normTime(r[7]) && str(r[7])) notes.push(str(r[7])!)
+    const st = (r[11] ?? '').trim().toLowerCase()
+    if (st && !/^(в показе|стоп)$/.test(st)) notes.push('Статус у таблиці: ' + r[11].trim())
+    const daily = budgetVal(r[12]), total = budgetVal(r[13])
+    const bnotes = [daily.note && 'Добовий: ' + daily.note, total.note && 'Загальний: ' + total.note].filter(Boolean)
+    const rate = plainNum(r[15])
+    if (str(r[15]) && rate === null && !r[15].trim().startsWith('#')) notes.push('Ставка: ' + str(r[15]))
+    const extra = r.slice(18).map(x => str(x)).filter(x => x && !x.startsWith('#')) as string[]
+    notes.push(...extra)
+    const creo = str(r[14])
+    const k = str(r[10])
+    const adName = k && !k.startsWith('#') && k.includes('/') && !k.includes('30.12.1899')
+      ? k
+      : [str(r[8]), ev ? iso(ev)!.split('-').reverse().join('.') : null, name, time].filter(Boolean).join(' / ')
+    const launched = /в показ/.test(st) || (/^стоп/.test(st) && !!start)
+    out.push({
+      row_no: i + 1, source, year: (task ?? start ?? ev ?? new Date()).getUTCFullYear(),
+      campaign_type: str(r[1]), task_date: iso(task), start_date: iso(start), event_date: iso(ev),
+      event_name: name, city: str(r[8]), event_url: url,
+      event_time: time, event_time_source: time ? 'sheet' : null,
+      status: /в показ/.test(st) ? 'в показе' : 'стоп',
+      daily_budget: daily.n, total_budget: total.n, budget_note: bnotes.join('\n') || null,
+      creative_link: creo && /^https?:\/\//.test(creo) ? creo : null,
+      brief: str(r[17]), note: notes.join('\n') || null,
+      is_launched: launched, is_reported: false,
+      pay_rate: rate, ...payText(r[16], ev ?? start ?? anchor),
+      _ad_name: adName,
+    })
+  })
+  return out
+}
+
+function parseSheet(s: Pick<Sheet, 'format' | 'source'>, raw: string[][]): L[] {
+  if (s.format === 'eu_region') return regionRows(raw, s.source)
+  const rows = raw.map(s.format === 'ua_main' ? mainRow : teatrRow).filter(Boolean) as L[]
+  return rows.map(r => ({ ...r, source: s.source }))
+}
+
+// ───────── Групи Meta за назвою ─────────
+type AdsetRef = { id: string; name: string; account: string }
+/** Назва групи без «— Копия», лапок і з однаковим записом часу: «Wien / 05.02.2027 / Мастер и Маргарита / 19:30». */
+function normName(x: string) {
+  return x.normalize('NFC').toLowerCase()
+    .replace(/\s*[—–-]?\s*(копия|копія|copy)(\s*\d+)?\s*$/i, '')
+    .replace(/[«»"“”„']/g, '')
+    .replace(/(\d{1,2})[-.](\d{2})\s*$/, '$1:$2')
+    .replace(/\s*\/\s*/g, ' / ').replace(/\s+/g, ' ').trim()
+}
+const noTime = (n: string) => n.replace(/ \/ \d{1,2}:\d{2}$/, '')
+/** М'який ключ: без часу й без слів «вистава», «спектакль», «концерт» перед назвою. */
+const loose = (n: string) => noTime(n).replace(/(^| \/ )(вистава|спектакль|концерт|танцювальна вистава) /g, '$1').replace(/\s+/g, ' ').trim()
+
+/** Усі групи активних кабінетів (назва → групи); помилку повертаємо, а не кидаємо — імпорт іде й без груп. */
+// deno-lint-ignore no-explicit-any
+async function adsetIndex(admin: any): Promise<AdsetIdx> {
+  const full = new Map<string, AdsetRef[]>(), short = new Map<string, AdsetRef[]>(), soft = new Map<string, AdsetRef[]>()
+  const token = Deno.env.get('META_ACCESS_TOKEN')
+  if (!token) return { full, short, soft, total: 0, error: 'немає токена Meta' }
+  const { data: accs } = await admin.from('ad_accounts').select('id').eq('active', true)
+  let total = 0
+  const errors: string[] = []
+  const statuses = ['ACTIVE', 'PAUSED', 'ARCHIVED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'IN_PROCESS', 'WITH_ISSUES', 'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED', 'PENDING_BILLING_INFO']
+  for (const a of (accs ?? []) as { id: string }[]) {
+    let next: string | null = `${GRAPH}/act_${a.id}/adsets?${new URLSearchParams({
+      fields: 'id,name', limit: '500', access_token: token,
+      filtering: JSON.stringify([{ field: 'effective_status', operator: 'IN', value: statuses }]),
+    })}`
+    for (let page = 0; next && page < 40; page++) {
+      const res: Response | null = await fetch(next, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
+      // deno-lint-ignore no-explicit-any
+      const j: any = res ? await res.json().catch(() => null) : null
+      if (!res?.ok || !j?.data) { errors.push(`act_${a.id}: ${j?.error?.message ?? 'Meta не відповідає'}`); break }
+      for (const x of j.data as { id: string; name: string }[]) {
+        const ref = { id: x.id, name: x.name, account: a.id }
+        const n = normName(x.name)
+        full.set(n, [...(full.get(n) ?? []), ref])
+        short.set(noTime(n), [...(short.get(noTime(n)) ?? []), ref])
+        soft.set(loose(n), [...(soft.get(loose(n)) ?? []), ref])
+        total++
+      }
+      next = j.paging?.next ?? null
+    }
+  }
+  return { full, short, soft, total, error: errors.length ? errors.join('; ') : null }
+}
+type AdsetIdx = { full: Map<string, AdsetRef[]>; short: Map<string, AdsetRef[]>; soft: Map<string, AdsetRef[]>; total: number; error: string | null }
+/** Кандидати на групу для назви з таблиці на рівні level: 0 — точний збіг, 1 — без часу, 2 — м'який; новіші групи спершу. */
+function adsetCandidates(idx: AdsetIdx, name: string, level: 0 | 1 | 2): AdsetRef[] {
+  const n = normName(name)
+  const c = level === 0 ? idx.full.get(n) : level === 1 ? idx.short.get(noTime(n)) : idx.soft.get(loose(n))
+  return [...(c ?? [])].sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1))
+}
+const anyCandidate = (idx: AdsetIdx, name: string) => ([0, 1, 2] as const).some(l => adsetCandidates(idx, name, l).length)
+
 // Поля, які дозаповнюємо в наявних запусках, якщо в базі вони порожні
+// (поля, яких формат таблиці не має, пропускаються: напр. час події й оплата — лише в європейській)
 const FILL = ['campaign_type', 'task_date', 'start_date', 'event_date', 'event_name', 'city', 'event_url', 'adset_id',
-  'daily_budget', 'total_budget', 'creative_link', 'brief', 'ad_text', 'headline'] as const
+  'daily_budget', 'total_budget', 'creative_link', 'brief', 'ad_text', 'headline', 'event_time',
+  'pay_rate', 'pay_status', 'pay_invoice', 'pay_invoiced_at', 'pay_paid_at'] as const
 // Поля, які перезаписуємо з таблиці в режимі overwrite_from
 const OVERWRITE = [...FILL, 'budget_note'] as const
-const NUMERIC = new Set(['daily_budget', 'total_budget'])
+const NUMERIC = new Set(['daily_budget', 'total_budget', 'pay_rate'])
 /** Значення однакові? Числа порівнюємо як числа, текст — без пробілів по краях. */
 function same(f: string, a: unknown, b: unknown) {
   if (a === null || a === undefined || a === '') return b === null || b === undefined || b === ''
@@ -164,7 +344,7 @@ function same(f: string, a: unknown, b: unknown) {
   return String(a).replace(/\r\n/g, '\n').trim() === String(b).replace(/\r\n/g, '\n').trim()
 }
 
-async function fetchSheet(s: Sheet): Promise<string[][]> {
+async function fetchSheet(s: Pick<Sheet, 'id' | 'gid'>): Promise<string[][]> {
   const res = await fetch(`https://docs.google.com/spreadsheets/d/${s.id}/export?format=csv&gid=${s.gid}`, {
     redirect: 'follow', signal: AbortSignal.timeout(40_000),
   })
@@ -202,6 +382,36 @@ Deno.serve(async req => {
     me = m
     if (me?.role !== 'owner' && me?.role !== 'editor') return json({ error: 'Синхронізувати можуть власник і редактори' }, 403)
   }
+  // Перевірка таблиці з «Налаштувань»: прочитати й розібрати, нічого не записуючи
+  if (body?.check_sheet) {
+    if (!cronToken && me?.role !== 'owner') return json({ error: 'Перевіряти таблиці може лише власник' }, 403)
+    const sh = validSheet({ ...body.check_sheet, source: body.check_sheet.source || 'check' })
+    if (!sh) return json({ ok: false, error: 'Невірне посилання або формат таблиці' })
+    let raw: string[][]
+    try { raw = await fetchSheet(sh) } catch (e) { return json({ ok: false, error: `Таблиця: ${(e as Error).message}. Відкрийте доступ «Усі, хто має посилання — читач».` }) }
+    const rows = parseSheet(sh, raw)
+    let matched = 0, launched = 0, adsetsTotal = 0, adsetsError: string | null = null
+    const unmatched: string[] = []
+    if (sh.format === 'eu_region') {
+      const idx = await adsetIndex(admin)
+      adsetsTotal = idx.total
+      adsetsError = idx.error
+      for (const r of rows) {
+        if (!r.is_launched) continue
+        launched++
+        if (anyCandidate(idx, r._ad_name as string)) matched++
+        else if (unmatched.length < 15) unmatched.push(r._ad_name as string)
+      }
+    }
+    const years: Record<string, number> = {}
+    for (const r of rows) years[String(r.year)] = (years[String(r.year)] ?? 0) + 1
+    const pick = (r: L) => { const { _ad_name, ...x } = r; return { ...x, ad_name: _ad_name ?? null } }
+    return json({
+      ok: true, rows: rows.length, years, last: rows.slice(-5).map(pick), first: rows.slice(0, 3).map(pick),
+      paid: rows.filter(r => r.pay_status === 'paid').length, invoiced: rows.filter(r => r.pay_status === 'invoiced').length,
+      ...(sh.format === 'eu_region' ? { launched, adsets_matched: matched, adsets_total: adsetsTotal, adsets_error: adsetsError, unmatched } : {}),
+    })
+  }
   const dry = body?.dry_run === true // перевірка без запису
   const isCron = !!cronToken && body?.cron === true
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
@@ -211,6 +421,7 @@ Deno.serve(async req => {
   const fillFrom = new Date(Date.parse(today) - FILL_DAYS * DAY).toISOString().slice(0, 10)
 
   // Що вже є в базі (з пагінацією: PostgREST віддає до 1000 рядків за раз)
+  const SHEETS = await loadSheets(admin)
   const existing: L[] = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin.from('launches')
@@ -249,6 +460,12 @@ Deno.serve(async req => {
   const keptAppEdits: { id: number; row_no: number; source: string; event_name: unknown; field: string; app: unknown; sheet: unknown }[] = []
 
   const sheets: Record<string, unknown>[] = []
+  // Групи Meta за назвою — лише для таблиць без колонки ID групи (європейська)
+  const needIdx = SHEETS.some(s => s.format === 'eu_region')
+  const idx = needIdx ? await adsetIndex(admin) : null
+  // Хто вже займає групу: id групи → source|row_no
+  const adsetOwner = new Map(existing.filter(l => l.adset_id).map(l => [l.adset_id as string, `${l.source}|${l.row_no}`]))
+  const newAdsetAccounts: { adset_id: string; account_id: string }[] = []
   const added: { row_no: number; source: string; event_name: unknown; city: unknown; event_date: unknown }[] = []
   const filled: { id: number; row_no: number; source: string; event_name: unknown; city: unknown; fields: string[] }[] = []
   type Diff = Record<string, { from: unknown; to: unknown }>
@@ -259,11 +476,32 @@ Deno.serve(async req => {
   for (const s of SHEETS) {
     let raw: string[][]
     try { raw = await fetchSheet(s) } catch (e) {
-      sheets.push({ key: s.key, label: s.label, url: s.url, ok: false, error: (e as Error).message, added: 0, filled: 0 })
+      sheets.push({ key: s.key, label: s.label, url: sheetUrl(s), ok: false, error: (e as Error).message, added: 0, filled: 0 })
       continue
     }
-    const rows = raw.map(s.key === 'main' ? mainRow : teatrRow).filter(Boolean) as L[]
+    const rows = parseSheet(s, raw)
     const mine = new Map(existing.filter(l => l.source === s.source).map(l => [l.row_no, l]))
+    // Європейська таблиця: групу Meta шукаємо за назвою з колонки K (вільну або вже прив'язану до цього ж рядка)
+    let matchedAdsets = 0
+    let shifted = 0
+    if (s.format === 'eu_region' && idx) {
+      for (const r of rows) { const cur = mine.get(r.row_no); if (cur?.adset_id) r.adset_id = cur.adset_id }
+      // Спершу точні збіги для всіх рядків, потім без часу, потім м'які — щоб старий рядок-дублікат не забрав групу в точного
+      for (const level of [0, 1, 2] as const) {
+        for (const r of rows) {
+          if (r.adset_id) continue
+          const key = `${s.source}|${r.row_no}`
+          const c = adsetCandidates(idx, r._ad_name as string, level).find(a => !adsetOwner.has(a.id) || adsetOwner.get(a.id) === key)
+          if (!c) continue
+          r.adset_id = c.id
+          r.is_launched = true
+          adsetOwner.set(c.id, key)
+          newAdsetAccounts.push({ adset_id: c.id, account_id: c.account })
+          matchedAdsets++
+        }
+      }
+    }
+    for (const r of rows) delete r._ad_name
     const maxNo = Math.max(0, ...mine.keys())
     const toInsert: L[] = []
     let dupSkipped = 0
@@ -271,6 +509,11 @@ Deno.serve(async req => {
 
     for (const r of rows) {
       const cur = mine.get(r.row_no)
+      // Рядки європейської таблиці нумеруються за порядком: якщо рядок зсунувся (інша подія) — не чіпаємо
+      if (cur && s.format === 'eu_region' && cur.event_url && r.event_url && cur.event_url !== r.event_url && cur.event_date !== r.event_date) {
+        shifted++
+        continue
+      }
       if (!cur) {
         if (r.row_no <= maxNo - NEW_WINDOW || deletedKeys.has(`${s.source}|${r.row_no}`)) continue
         const aid = r.adset_id as string | null
@@ -302,6 +545,7 @@ Deno.serve(async req => {
           diff[f] = { from: cur[f] ?? null, to: r[f] }
         }
         if (patch.adset_id) { patch.is_launched = true; adsets.add(patch.adset_id as string) }
+        if (patch.event_time) patch.event_time_source = 'sheet'
         if (Object.keys(diff).length) {
           fills.push({ id: cur.id as number, patch, over: true })
           overwritten.push({ id: cur.id as number, row_no: cur.row_no, source: s.source, event_name: cur.event_name, city: cur.city, event_date: cur.event_date, changes: diff })
@@ -318,6 +562,7 @@ Deno.serve(async req => {
         }
       }
       if (patch.adset_id) { patch.is_launched = true; adsets.add(patch.adset_id as string) }
+      if (patch.event_time) patch.event_time_source = 'sheet'
       if (Object.keys(patch).length) fills.push({ id: cur.id as number, patch })
     }
 
@@ -329,10 +574,13 @@ Deno.serve(async req => {
         filled.push({ id: f.id, row_no: cur.row_no, source: s.source, event_name: cur.event_name, city: cur.city, fields: Object.keys(f.patch) })
       }
     } else if (toInsert.length) {
+      // Кабінет знайдених груп — до вставки, щоб тригер одразу проставив ad_account_id
+      if (newAdsetAccounts.length) await admin.from('adset_accounts').upsert(newAdsetAccounts.splice(0), { onConflict: 'adset_id' })
       const { data, error } = await admin.from('launches').insert(toInsert).select('row_no, source, event_name, city, event_date')
       if (error) insertError = error.message
       else added.push(...(data ?? []))
     }
+    if (!dry && newAdsetAccounts.length) await admin.from('adset_accounts').upsert(newAdsetAccounts.splice(0), { onConflict: 'adset_id' })
     let fillCount = 0
     let overCount = 0
     for (const f of dry ? [] : fills) {
@@ -344,7 +592,8 @@ Deno.serve(async req => {
       filled.push({ id: f.id, row_no: cur.row_no, source: s.source, event_name: cur.event_name ?? f.patch.event_name, city: cur.city ?? f.patch.city, fields: Object.keys(f.patch).filter(k => k !== 'is_launched') })
     }
     sheets.push({
-      key: s.key, label: s.label, url: s.url, ok: !insertError, error: insertError,
+      key: s.key, label: s.label, url: sheetUrl(s), ok: !insertError, error: insertError,
+      ...(s.format === 'eu_region' ? { adsets_matched: matchedAdsets, adsets_error: idx?.error ?? null, shifted } : {}),
       rows: rows.length, last_row: Math.max(0, ...rows.map(r => r.row_no)),
       added: insertError ? 0 : toInsert.length, filled: dry ? fills.filter(x => !x.over).length : fillCount, duplicates: dupSkipped,
       ...(overwriteFrom ? { overwritten: dry ? fills.filter(x => x.over).length : overCount } : {}),

@@ -3,6 +3,7 @@ import { kyivDate } from './metaStatus'
 import { reservedOf, soldOf } from './tickets'
 import { accountFor } from './accounts'
 import { PAY_LABEL, payAmount, payState, type PaymentsConfig } from './payments'
+import { sourceLabel } from './sheets'
 
 export const MONTHS_SHORT = ['січ', 'лют', 'бер', 'квіт', 'трав', 'черв', 'лип', 'серп', 'вер', 'жовт', 'лист', 'груд']
 export const MONTHS_FULL = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень']
@@ -87,7 +88,7 @@ export function toCsv(rows: Launch[], pay?: PaymentsConfig): string {
   const cols: [string, (l: Launch) => unknown][] = [
     ['Рік', l => l.year],
     ['№', l => launchNo(l)],
-    ['Таблиця', l => (l.source === TEATR_SOURCE ? 'teatr.org' : 'основна')],
+    ['Таблиця', l => sourceLabel(l.source)],
     ['Тип РК', l => l.campaign_type],
     ['Задача на запуск', l => fmtDate(l.task_date)],
     ['Старт РК', l => fmtDate(l.start_date)],

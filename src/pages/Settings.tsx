@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon'
 import { reloadAdAccounts, useAdAccounts, type AdAccount } from '../lib/accounts'
 import { savePayments, usePayments } from '../lib/payments'
 import { CURRENCY_NAME } from '../lib/money'
+import { newSource, parseSheetUrl, saveSheets, SHEET_FORMATS, sheetUrl, useSheets, type SheetFormat, type WorkSheet } from '../lib/sheets'
 
 type ReportLink = { id: number; url: string; label: string | null; active: boolean; created_at: string }
 type CheckedAccount = { id: string; name: string; currency: string | null; status: number | null; business_id: string | null; business_name: string | null }
@@ -48,11 +49,12 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <h1>Налаштування</h1>
-          <p className="muted">Звідки робочий простір бере дані: рекламні кабінети Meta і звіти продажів Karabas. Змінювати може лише власник.</p>
+          <p className="muted">Звідки робочий простір бере дані: рекламні кабінети Meta, звіти продажів Karabas і робочі Google-таблиці. Змінювати може лише власник.</p>
         </div>
       </div>
       <AccountsSection />
       <ReportsSection />
+      <SheetsSection />
       <PaymentsSection />
     </div>
   )
@@ -325,6 +327,135 @@ function ReportsSection() {
           </div>
         )}
         <p className="muted small">Перевірка відкриває звіт на сервері, нічого не записуючи. Великий звіт може відкриватися до хвилини.</p>
+      </form>
+      {err && <div className="notice err">{err}</div>}
+      {ok && <div className="notice ok">{ok}</div>}
+    </section>
+  )
+}
+
+type CheckedSheet = {
+  rows: number; years: Record<string, number>; paid: number; invoiced: number
+  launched?: number; adsets_matched?: number; adsets_total?: number; adsets_error?: string | null; unmatched?: string[]
+  last: { row_no: number; event_name: string | null; city: string | null; event_date: string | null }[]
+}
+
+function SheetsSection() {
+  const sheets = useSheets()
+  const [url, setUrl] = useState('')
+  const [format, setFormat] = useState<SheetFormat>('eu_region')
+  const [label, setLabel] = useState('')
+  const [checked, setChecked] = useState<(CheckedSheet & { key: string }) | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [ok, setOk] = useState<string | null>(null)
+
+  async function run(key: string, f: () => Promise<void>) {
+    setBusy(key)
+    setErr(null)
+    setOk(null)
+    try { await f() } catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
+  }
+  const parsed = parseSheetUrl(url)
+  const key = parsed ? `${parsed.id}|${parsed.gid}|${format}` : ''
+  const exists = !!parsed && sheets.some(s => s.id === parsed.id && s.gid === parsed.gid)
+  const check = () => run('check', async () => {
+    if (!parsed) throw new Error('Вставте посилання на аркуш Google-таблиці (https://docs.google.com/spreadsheets/d/…/edit#gid=…)')
+    setChecked(null)
+    const res = await callFn<CheckedSheet>('sync-sheets', { check_sheet: { ...parsed, format } })
+    setChecked({ ...res, key })
+  })
+  const add = () => run('add', async () => {
+    if (!parsed || !checked) return
+    const source = newSource(format, sheets.map(s => s.source))
+    await saveSheets([...sheets, { source, label: label.trim() || SHEET_FORMATS[format].label, ...parsed, format, active: true }])
+    setOk('Таблицю додано. Нові рядки підтягнуться під час щоденної синхронізації о 9:00 або кнопкою «Синхронізувати з таблицями» у «Запусках».')
+    setUrl('')
+    setLabel('')
+    setChecked(null)
+  })
+  const patch = (s: WorkSheet, p: Partial<WorkSheet>) => run('row' + s.source, () => saveSheets(sheets.map(x => (x.source === s.source ? { ...x, ...p } : x))))
+  const remove = (s: WorkSheet) => {
+    if (!confirm(`Прибрати таблицю «${s.label}» зі списку?\n\nВже імпортовані запуски лишаться, але нові рядки з неї більше не підтягуватимуться.`)) return
+    run('row' + s.source, () => saveSheets(sheets.filter(x => x.source !== s.source)))
+  }
+  const years = (y: Record<string, number>) => Object.entries(y).sort().map(([k, n]) => `${k}: ${n}`).join(' · ')
+
+  return (
+    <section className="card set-section">
+      <div className="set-head">
+        <h3>Робочі таблиці <span className="muted">· {sheets.length}</span></h3>
+        <p className="muted small">Google-таблиці, з яких щодня о 9:00 підтягуються нові запуски й доповнюються порожні поля. Правки, зроблені в застосунку, не перезаписуються. Таблиця має бути відкрита «Усі, хто має посилання — читач».</p>
+      </div>
+
+      {sheets.length === 0 ? (
+        <p className="muted">Таблиць немає — запуски додаються лише вручну.</p>
+      ) : (
+        <ul className="set-list">
+          {sheets.map((s, i) => (
+            <li key={s.source} className={s.active ? '' : 'off'}>
+              <span className="set-num" aria-hidden>{i + 1}</span>
+              <div className="set-main">
+                <input className="set-name" defaultValue={s.label} placeholder="Назва таблиці" aria-label={`Назва таблиці ${i + 1}`}
+                  onBlur={e => { const v = e.target.value.trim(); if (v && v !== s.label) patch(s, { label: v }) }} />
+                <div className="muted small set-meta">
+                  {SHEET_FORMATS[s.format].label !== s.label && <span>{SHEET_FORMATS[s.format].label}</span>}
+                  <span className="mono" title="Мітка запусків із цієї таблиці">{s.source}</span>
+                  {!s.active && <span className="set-tag">вимкнено</span>}
+                </div>
+              </div>
+              <div className="set-actions">
+                <label className="set-toggle" title={s.active ? 'Вимкнути: не синхронізувати цю таблицю' : 'Увімкнути'}>
+                  <input type="checkbox" checked={s.active} disabled={busy !== null} onChange={e => patch(s, { active: e.target.checked })} />
+                  <span>Активна</span>
+                </label>
+                <a className="btn ghost icon-only" title="Відкрити таблицю" aria-label="Відкрити таблицю" href={sheetUrl(s)} target="_blank" rel="noreferrer"><Icon name="external" /></a>
+                <button className="btn ghost icon-only danger" title="Прибрати зі списку" aria-label="Прибрати зі списку" disabled={busy !== null} onClick={() => remove(s)}><Icon name="trash" /></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form className="set-add" onSubmit={e => { e.preventDefault(); if (checked && checked.key === key) add(); else check() }}>
+        <h4>Додати таблицю</h4>
+        <div className="set-add-row three">
+          <input value={url} onChange={e => { setUrl(e.target.value); setChecked(null) }} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" aria-label="Посилання на аркуш таблиці" inputMode="url" />
+          <select value={format} onChange={e => { setFormat(e.target.value as SheetFormat); setChecked(null) }} aria-label="Формат таблиці">
+            {(Object.keys(SHEET_FORMATS) as SheetFormat[]).map(f => <option key={f} value={f}>{SHEET_FORMATS[f].label}</option>)}
+          </select>
+          <button type="button" className="btn" disabled={!url.trim() || busy !== null || exists} onClick={check}>
+            <Icon name="search" className={busy === 'check' ? 'spin' : undefined} />{busy === 'check' ? 'Читаю таблицю…' : 'Перевірити'}
+          </button>
+        </div>
+        <p className="muted small">{SHEET_FORMATS[format].hint} Посилання — на потрібний аркуш (з #gid=…).</p>
+        {exists && <p className="muted small">Цей аркуш уже є в списку.</p>}
+        {checked && checked.key === key && (
+          <div className="set-preview">
+            <div>
+              <b>Таблиця читається</b>
+              <div className="muted small set-meta">
+                <span>{checked.rows} запусків</span>
+                {years(checked.years) && <span>за роками — {years(checked.years)}</span>}
+                {(checked.paid > 0 || checked.invoiced > 0) && <span>оплачено {checked.paid} · рахунок {checked.invoiced}</span>}
+                {checked.launched !== undefined && <span>групу Meta знайдено для {checked.adsets_matched} з {checked.launched} запущених</span>}
+              </div>
+              {checked.adsets_error && <p className="small warn-text">Групи Meta не прочитано: {checked.adsets_error}</p>}
+              {!!checked.unmatched?.length && (
+                <details className="small">
+                  <summary className="muted">Без групи в підключених кабінетах (перші {checked.unmatched.length})</summary>
+                  <ul className="set-unmatched">{checked.unmatched.map(n => <li key={n}>{n}</li>)}</ul>
+                </details>
+              )}
+              {checked.last.length > 0 && (
+                <p className="muted small">Останній рядок: №{checked.last[checked.last.length - 1].row_no} · {[checked.last[checked.last.length - 1].event_name, checked.last[checked.last.length - 1].city, checked.last[checked.last.length - 1].event_date].filter(Boolean).join(' · ')}</p>
+              )}
+              <input className="set-label" value={label} onChange={e => setLabel(e.target.value)} placeholder={`Назва (необов'язково), напр. «${SHEET_FORMATS[format].label}»`} aria-label="Назва таблиці" />
+            </div>
+            <button type="submit" className="btn primary" disabled={busy !== null}><Icon name="plus" />{busy === 'add' ? 'Додаю…' : 'Додати таблицю'}</button>
+          </div>
+        )}
+        <p className="muted small">Перевірка читає таблицю на сервері, нічого не записуючи. Групи Meta для європейської таблиці шукаються за назвою в кабінетах зі списку вище.</p>
       </form>
       {err && <div className="notice err">{err}</div>}
       {ok && <div className="notice ok">{ok}</div>}
