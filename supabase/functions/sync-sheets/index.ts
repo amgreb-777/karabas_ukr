@@ -1,6 +1,9 @@
 // Синхронізація з робочими Google-таблицями. Список таблиць — workspace_config.sheets (Налаштування);
 // якщо його немає — українські: основна «Карабас target UKR» (аркуш «Запуски Карабас 2026») і «запуски teatr.org».
 // Формати: ua_main, ua_teatr, eu_region («Запуски Карабас REGION»: ID групи немає — групу Meta шукаємо за назвою з колонки K).
+// Рядок таблиці ↔ запуск: в українських — за № рядка (він стоїть у таблиці); в європейській — за посиланням на подію
+//   і датою події (див. matchByContent), тож вставка чи пересортування рядків нічого не переплутує. Якщо рядок переїхав,
+//   № запуску оновлюється (moved); запуски, яких у таблиці вже немає, не видаляються — лише показуються (not_in_sheet).
 // { "check_sheet": { id, gid, format } } — лише прочитати таблицю й показати, що з неї вийде (без запису; власник).
 // • нові рядки таблиць, яких ще немає в базі, додаються як запуски;
 // • в наявних запусках (події не старші за FILL_DAYS днів) заповнюються лише ПОРОЖНІ поля —
@@ -217,6 +220,59 @@ function payText(raw: string | undefined, anchor: Date | null): Record<string, u
   if (inv) return { pay_status: 'invoiced', pay_invoice: s, pay_invoiced_at: dates[0] ?? null }
   if (/^\d{1,2}[.,]\d{1,2}([.,]\d{2,4})?$/.test(s)) return { pay_status: 'paid', pay_paid_at: dates[0] ?? null } // лише дата — день оплати
   return {}
+}
+
+/** Посилання на подію без протоколу, www, параметрів і кінцевого «/» — для порівняння. */
+const normUrl = (u: unknown) => String(u ?? '').trim().toLowerCase()
+  .replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '')
+const normText = (x: unknown) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+/** Ключ рядка європейської таблиці для «не повертати видалене»: посилання, дата події, місто. */
+const contentKey = (source: unknown, r: Record<string, unknown>) =>
+  `${source}|${normUrl(r.event_url) || normText(r.event_name)}|${r.event_date ?? ''}|${normText(r.city)}`
+
+/**
+ * Європейська таблиця: рядок таблиці ↔ запуск у базі за змістом, а не за номером рядка,
+ * тож вставка, видалення чи пересортування рядків у таблиці не переплутує запуски.
+ * 1) посилання + дата події (серед однакових — те саме місто, потім найближчий номер рядка);
+ * 2) посилання + місто (дату події змінили в таблиці) — найближча дата;
+ * 3) той самий номер рядка і та сама дата або місто (змінили посилання).
+ * Без посилання замість нього — назва події.
+ */
+function matchByContent(rows: L[], db: L[]): Map<L, L> {
+  const res = new Map<L, L>()
+  const free = new Set(db)
+  const byUrl = new Map<string, L[]>()
+  for (const c of db) {
+    const k = normUrl(c.event_url) || normText(c.event_name)
+    if (k) byUrl.set(k, [...(byUrl.get(k) ?? []), c])
+  }
+  const keyOf = (r: L) => normUrl(r.event_url) || normText(r.event_name)
+  const dist = (a: unknown, b: unknown) => (a && b ? Math.abs(Date.parse(String(a)) - Date.parse(String(b))) : Infinity)
+  const best = (r: L, cands: L[]) => cands.filter(c => free.has(c)).sort((a, b) =>
+    (normText(a.city) === normText(r.city) ? 0 : 1) - (normText(b.city) === normText(r.city) ? 0 : 1) ||
+    Math.abs(a.row_no - r.row_no) - Math.abs(b.row_no - r.row_no))[0]
+  const take = (r: L, c: L | undefined) => { if (c) { res.set(r, c); free.delete(c) } }
+  // 1) посилання + дата події
+  for (const r of rows) {
+    const k = keyOf(r)
+    if (k && r.event_date) take(r, best(r, (byUrl.get(k) ?? []).filter(c => c.event_date === r.event_date)))
+  }
+  // 2) посилання + місто, найближча дата
+  for (const r of rows) {
+    if (res.has(r)) continue
+    const k = keyOf(r)
+    if (!k) continue
+    const cands = (byUrl.get(k) ?? []).filter(c => free.has(c) && normText(c.city) === normText(r.city))
+    take(r, cands.sort((a, b) => dist(a.event_date, r.event_date) - dist(b.event_date, r.event_date))[0])
+  }
+  // 3) той самий номер рядка і та сама дата або місто
+  const byNo = new Map(db.map(c => [c.row_no, c]))
+  for (const r of rows) {
+    if (res.has(r)) continue
+    const c = byNo.get(r.row_no)
+    if (c && free.has(c) && ((r.event_date && c.event_date === r.event_date) || (r.city && normText(c.city) === normText(r.city)))) take(r, c)
+  }
+  return res
 }
 
 function regionRows(raw: string[][], source: string): L[] {
@@ -464,6 +520,11 @@ Deno.serve(async req => {
     const row = (d.details as { row?: { source?: string; row_no?: number } } | null)?.row
     return row?.source ? `${row.source}|${row.row_no}` : ''
   }))
+  // Для європейської таблиці (зіставлення за змістом) — посилання, дата події й місто видаленого запуску
+  const deletedContent = new Set((deleted ?? []).map(d => {
+    const row = (d.details as { row?: Record<string, unknown> } | null)?.row
+    return row?.source ? contentKey(row.source, row) : ''
+  }))
 
   // Поля, змінені вручну в застосунку: id запуску -> назви полів (у режимі перезапису їх не чіпаємо)
   const appEdits = new Map<number, Set<string>>()
@@ -487,8 +548,8 @@ Deno.serve(async req => {
   // Групи Meta за назвою — лише для таблиць без колонки ID групи (європейська)
   const needIdx = SHEETS.some(s => s.format === 'eu_region')
   const idx = needIdx ? await adsetIndex(admin) : null
-  // Хто вже займає групу: id групи → source|row_no
-  const adsetOwner = new Map(existing.filter(l => l.adset_id).map(l => [l.adset_id as string, `${l.source}|${l.row_no}`]))
+  // Хто вже займає групу: id групи → id запуску
+  const adsetOwner = new Map(existing.filter(l => l.adset_id).map(l => [l.adset_id as string, `id:${l.id}`]))
   const newAdsetAccounts: { adset_id: string; account_id: string }[] = []
   const added: { row_no: number; source: string; event_name: unknown; city: unknown; event_date: unknown }[] = []
   const filled: { id: number; row_no: number; source: string; event_name: unknown; city: unknown; fields: string[] }[] = []
@@ -504,17 +565,22 @@ Deno.serve(async req => {
       continue
     }
     const rows = parseSheet(s, raw)
-    const mine = new Map(existing.filter(l => l.source === s.source).map(l => [l.row_no, l]))
-    // Європейська таблиця: групу Meta шукаємо за назвою з колонки K (вільну або вже прив'язану до цього ж рядка)
+    const db = existing.filter(l => l.source === s.source)
+    const byContent = s.format === 'eu_region'
+    // Європейська таблиця — зіставлення за посиланням і датою; інші — за № рядка (у них № стоїть у таблиці)
+    const match = byContent ? matchByContent(rows, db) : null
+    const mine = new Map(db.map(l => [l.row_no, l]))
+    const curOf = (r: L) => (match ? match.get(r) : mine.get(r.row_no))
+    // Європейська таблиця: групу Meta шукаємо за назвою з колонки K (вільну або вже прив'язану до цього ж запуску)
     let matchedAdsets = 0
-    let shifted = 0
     if (s.format === 'eu_region' && idx) {
-      for (const r of rows) { const cur = mine.get(r.row_no); if (cur?.adset_id) r.adset_id = cur.adset_id }
+      for (const r of rows) { const cur = curOf(r); if (cur?.adset_id) r.adset_id = cur.adset_id }
       // Спершу точні збіги для всіх рядків, потім без часу, потім м'які — щоб старий рядок-дублікат не забрав групу в точного
       for (const level of [0, 1, 2] as const) {
         for (const r of rows) {
           if (r.adset_id) continue
-          const key = `${s.source}|${r.row_no}`
+          const cur = curOf(r)
+          const key = cur ? `id:${cur.id}` : `new:${s.source}|${r.row_no}`
           const c = adsetCandidates(idx, r._ad_name as string, level).find(a => !adsetOwner.has(a.id) || adsetOwner.get(a.id) === key)
           if (!c) continue
           r.adset_id = c.id
@@ -530,18 +596,17 @@ Deno.serve(async req => {
     const toInsert: L[] = []
     let dupSkipped = 0
     const fills: { id: number; patch: Record<string, unknown>; over?: boolean }[] = []
+    // Рядок переїхав у таблиці — оновлюємо № запуску (лише європейська, де № = позиція рядка)
+    const moves: { id: number; from: number; to: number; event_name: unknown; city: unknown }[] = []
 
     for (const r of rows) {
-      const cur = mine.get(r.row_no)
-      // Рядки європейської таблиці нумеруються за порядком: якщо рядок зсунувся (інша подія) — не чіпаємо
-      if (cur && s.format === 'eu_region' && cur.event_url && r.event_url && cur.event_url !== r.event_url && cur.event_date !== r.event_date) {
-        shifted++
-        continue
-      }
+      const cur = curOf(r)
+      if (cur && byContent && cur.row_no !== r.row_no) moves.push({ id: cur.id as number, from: cur.row_no, to: r.row_no, event_name: r.event_name, city: r.city })
       if (!cur) {
-        if (r.row_no <= maxNo - NEW_WINDOW || deletedKeys.has(`${s.source}|${r.row_no}`)) continue
+        if (byContent ? deletedContent.has(contentKey(s.source, r)) : r.row_no <= maxNo - NEW_WINDOW || deletedKeys.has(`${s.source}|${r.row_no}`)) continue
         const aid = r.adset_id as string | null
-        if ((aid && adsets.has(aid)) || (!aid && r.event_url && r.event_date && urlDates.has(`${r.event_url}|${r.event_date}`))) {
+        // Дублікат: група вже в іншому запуску; для таблиць із № — ще й та сама подія вже є (у європейській однакові рядки допустимі)
+        if ((aid && adsets.has(aid)) || (!byContent && !aid && r.event_url && r.event_date && urlDates.has(`${r.event_url}|${r.event_date}`))) {
           dupSkipped++
           continue
         }
@@ -605,6 +670,15 @@ Deno.serve(async req => {
       else added.push(...(data ?? []))
     }
     if (!dry && newAdsetAccounts.length) await admin.from('adset_accounts').upsert(newAdsetAccounts.splice(0), { onConflict: 'adset_id' })
+    let moveCount = 0
+    for (const m of dry ? [] : moves) {
+      const { error } = await admin.from('launches').update({ row_no: m.to }).eq('id', m.id)
+      if (error) console.error('move', m.id, error.message)
+      else moveCount++
+    }
+    // У базі, але немає в таблиці (рядок видалили з таблиці) — не видаляємо, лише показуємо
+    const matched = new Set(match?.values() ?? [])
+    const notInSheet = match ? db.filter(c => !matched.has(c)).map(c => ({ id: c.id, row_no: c.row_no, event_name: c.event_name, city: c.city, event_date: c.event_date })) : []
     let fillCount = 0
     let overCount = 0
     for (const f of dry ? [] : fills) {
@@ -617,7 +691,11 @@ Deno.serve(async req => {
     }
     sheets.push({
       key: s.key, label: s.label, url: sheetUrl(s), ok: !insertError, error: insertError,
-      ...(s.format === 'eu_region' ? { adsets_matched: matchedAdsets, adsets_error: idx?.error ?? null, shifted } : {}),
+      ...(s.format === 'eu_region' ? {
+        adsets_matched: matchedAdsets, adsets_error: idx?.error ?? null,
+        moved: dry ? moves.length : moveCount, moves: moves.slice(0, 100),
+        not_in_sheet_count: notInSheet.length, not_in_sheet: notInSheet.slice(0, 100),
+      } : {}),
       rows: rows.length, last_row: Math.max(0, ...rows.map(r => r.row_no)),
       added: insertError ? 0 : toInsert.length, filled: dry ? fills.filter(x => !x.over).length : fillCount, duplicates: dupSkipped,
       ...(overwriteFrom ? { overwritten: dry ? fills.filter(x => x.over).length : overCount } : {}),
