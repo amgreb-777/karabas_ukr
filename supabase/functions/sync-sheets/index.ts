@@ -10,6 +10,7 @@
 //   поля таблиці перезаписуються значеннями з таблиці (таблиця — джерело правди); порожні клітинки нічого не стирають.
 //   Статуси, галочки «Запуск» / «Звіт», примітки й дані з Meta не чіпаються. Поля, які змінювали вручну в застосунку
 //   (launch.update у журналі), теж лишаються як є — вони потрапляють у звіт як kept_app_edits. { "dry_run": true } — лише показати зміни.
+//   { "overwrite_fields": ["task_date", "start_date", "event_date"] } — перезаписати лише ці поля.
 // Викликати можуть власник і редактори, а також сервісний виклик із заголовком x-cron-token = app_settings.cron_token.
 // Щодня о 9:00 за Києвом pg_cron викликає функцію з { "cron": true }: нові рядки, дозаповнення й перезапис із таблиць
 // для запусків зі стартом РК за останні CRON_OVERWRITE_DAYS днів і пізніше (ручні правки в застосунку зберігаються).
@@ -224,13 +225,22 @@ function regionRows(raw: string[][], source: string): L[] {
   const ref: (Date | null)[] = full.slice()
   for (let i = 1; i < ref.length; i++) if (!ref[i]) ref[i] = ref[i - 1]
   for (let i = ref.length - 2; i >= 0; i--) if (!full[i] && !ref[i]) ref[i] = ref[i + 1]
+  // Старт РК (колонка D «старт РК»): з власною датою події з роком — не пізніше за неї;
+  // без неї — найближчий до старту сусідніх рядків (таблиця йде в порядку запусків), а не до сусідньої події
+  const starts: (Date | null)[] = raw.map((r, i) => (full[i] ? nearDate(r[3], full[i], 'before') : null))
+  for (let i = 0; i < raw.length; i++) {
+    if (starts[i] || !str(raw[i][3])) continue
+    let near: Date | null = null
+    for (let j = i - 1; j >= 0 && !near; j--) near = starts[j]
+    for (let j = i + 1; j < raw.length && !near; j++) near = starts[j]
+    starts[i] = nearDate(raw[i][3], near ?? ref[i])
+  }
   const out: L[] = []
   raw.forEach((r, i) => {
     const name0 = str(r[6]), url = str(r[9])
     if (!name0 && !url) return
     const anchor = full[i] ?? ref[i]
-    // Старт і задача — не пізніше за власну дату події рядка (сусідня подія лише орієнтир)
-    const start = nearDate(r[3], anchor, full[i] ? 'before' : false)
+    const start = starts[i]
     const task = nearDate(r[2], start ?? anchor, start || full[i] ? 'before' : false)
     const ev = full[i] ?? nearDate(r[4], start ?? anchor, true)
     // Час: колонка H або « / 17:00» у кінці назви
@@ -418,6 +428,10 @@ Deno.serve(async req => {
     })
   }
   const dry = body?.dry_run === true // перевірка без запису
+  // Які поля перезаписувати (за замовчуванням — усі з OVERWRITE)
+  const overwriteFields: readonly string[] = Array.isArray(body?.overwrite_fields)
+    ? OVERWRITE.filter(f => (body.overwrite_fields as unknown[]).includes(f))
+    : OVERWRITE
   const isCron = !!cronToken && body?.cron === true
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
   const overwriteFrom = typeof body?.overwrite_from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.overwrite_from)
@@ -537,7 +551,7 @@ Deno.serve(async req => {
         const patch: Record<string, unknown> = {}
         const diff: Diff = {}
         const blank: string[] = []
-        for (const f of OVERWRITE) {
+        for (const f of overwriteFields) {
           if (r[f] === undefined) continue // поля немає в цій таблиці
           if (r[f] === null) { if (!same(f, cur[f], null) && f !== 'headline' && f !== 'budget_note') blank.push(f); continue }
           if (same(f, cur[f], r[f])) continue
