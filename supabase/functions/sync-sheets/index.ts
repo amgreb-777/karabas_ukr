@@ -176,8 +176,11 @@ const normTime = (x?: string | null) => {
   const m = (x ?? '').trim().match(TIME_RE)
   return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null
 }
-/** «05.12», «05.12.26», «05.12.2026» → найближча до anchor дата (after — не раніше за anchor − 7 днів). */
-function nearDate(x: string | undefined, anchor: Date | null, after = false): Date | null {
+/** «05.12», «05.12.26», «05.12.2026» → найближча до anchor дата.
+ *  side 'after' — не раніше за anchor − 7 днів (подія, оплата); 'before' — не пізніше за anchor + 7 днів
+ *  (старт РК і задача не бувають після події: без цього «16.04» при події 18.10.2026 ставало 16.04.2027). */
+function nearDate(x: string | undefined, anchor: Date | null, side: boolean | 'after' | 'before' = false): Date | null {
+  const after = side === true || side === 'after', before = side === 'before'
   const m = (x ?? '').trim().match(/^(\d{1,2})[.,](\d{1,2})(?:[.,](\d{2,4}))?$/)
   if (!m) return null
   if (m[3]) { const y = +m[3]; return ymd(y < 100 ? y + 2000 : y, +m[2], +m[1]) }
@@ -187,6 +190,7 @@ function nearDate(x: string | undefined, anchor: Date | null, after = false): Da
     const c = ymd(y, +m[2], +m[1])
     if (!c) continue
     if (after && c.getTime() < a.getTime() - 7 * DAY) continue
+    if (before && c.getTime() > a.getTime() + 7 * DAY) continue
     if (!best || Math.abs(c.getTime() - a.getTime()) < Math.abs(best.getTime() - a.getTime())) best = c
   }
   return best
@@ -225,8 +229,9 @@ function regionRows(raw: string[][], source: string): L[] {
     const name0 = str(r[6]), url = str(r[9])
     if (!name0 && !url) return
     const anchor = full[i] ?? ref[i]
-    const start = nearDate(r[3], anchor)
-    const task = nearDate(r[2], start ?? anchor)
+    // Старт і задача — не пізніше за власну дату події рядка (сусідня подія лише орієнтир)
+    const start = nearDate(r[3], anchor, full[i] ? 'before' : false)
+    const task = nearDate(r[2], start ?? anchor, start || full[i] ? 'before' : false)
     const ev = full[i] ?? nearDate(r[4], start ?? anchor, true)
     // Час: колонка H або « / 17:00» у кінці назви
     let name = name0
