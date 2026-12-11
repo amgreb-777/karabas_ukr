@@ -225,28 +225,29 @@ function regionRows(raw: string[][], source: string): L[] {
   const ref: (Date | null)[] = full.slice()
   for (let i = 1; i < ref.length; i++) if (!ref[i]) ref[i] = ref[i - 1]
   for (let i = ref.length - 2; i >= 0; i--) if (!full[i] && !ref[i]) ref[i] = ref[i + 1]
-  // Старт РК (колонка D «старт РК»): з власною датою події з роком — не пізніше за неї;
-  // без неї — ланцюжком від старту сусіднього рядка (таблиця йде в порядку запусків), а не від далекої події:
-  // спершу вниз від кожного відомого старту, потім угору — для рядків до першої дати з роком
-  const starts: (Date | null)[] = raw.map((r, i) => (full[i] ? nearDate(r[3], full[i], 'before') : null))
+  // Старт РК (колонка D «старт РК»; якщо порожня — дата задачі з колонки C) — опора року для рядка:
+  // з власною датою події з роком — не пізніше за неї; без неї — ланцюжком від сусіднього рядка
+  // (таблиця йде в порядку запусків), а не від далекої події: спершу вниз, потім угору
+  const leadCell = (r: string[]) => str(r[3]) ?? str(r[2])
+  const lead: (Date | null)[] = raw.map((r, i) => (full[i] ? nearDate(leadCell(r) ?? undefined, full[i], 'before') : null))
   let prev: Date | null = null
   for (let i = 0; i < raw.length; i++) {
-    if (!starts[i] && prev && str(raw[i][3])) starts[i] = nearDate(raw[i][3], prev)
-    prev = starts[i] ?? prev
+    if (!lead[i] && prev && leadCell(raw[i])) lead[i] = nearDate(leadCell(raw[i])!, prev)
+    prev = lead[i] ?? prev
   }
   let next: Date | null = null
   for (let i = raw.length - 1; i >= 0; i--) {
-    if (!starts[i] && str(raw[i][3])) starts[i] = nearDate(raw[i][3], next ?? ref[i])
-    next = starts[i] ?? next
+    if (!lead[i] && leadCell(raw[i])) lead[i] = nearDate(leadCell(raw[i])!, next ?? ref[i])
+    next = lead[i] ?? next
   }
   const out: L[] = []
   raw.forEach((r, i) => {
     const name0 = str(r[6]), url = str(r[9])
     if (!name0 && !url) return
-    const anchor = full[i] ?? ref[i]
-    const start = starts[i]
-    const task = nearDate(r[2], start ?? anchor, start || full[i] ? 'before' : false)
-    const ev = full[i] ?? nearDate(r[4], start ?? anchor, true)
+    const anchor = lead[i] ?? full[i] ?? ref[i]
+    const start = str(r[3]) ? lead[i] : null
+    const task = nearDate(r[2], anchor, lead[i] || full[i] ? 'before' : false)
+    const ev = full[i] ?? nearDate(r[4], anchor, true)
     // Час: колонка H або « / 17:00» у кінці назви
     let name = name0
     let time = normTime(r[7])
