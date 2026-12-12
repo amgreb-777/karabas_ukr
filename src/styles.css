@@ -157,6 +157,9 @@ h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap:
 .brand-text strong { font-size: 15px; }
 .brand-text span { font-size: 12px; color: var(--text-2); }
 .brand.big .logo { width: 44px; height: 44px; font-size: 22px; border-radius: 12px; }
+/* Логотип-картинка простору: без плашки, ширший за квадрат */
+.logo.logo-img { background: none; border-radius: 0; width: 42px; object-fit: contain; }
+.brand.big .logo.logo-img { width: 56px; }
 .tabs { display: flex; gap: 4px; margin-left: 12px; }
 .tab {
   display: inline-flex; align-items: center; gap: 8px;

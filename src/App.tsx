@@ -18,6 +18,7 @@ import SetPassword from './pages/SetPassword'
 import { Icon } from './components/Icon'
 import { THEME_LABEL, useTheme } from './lib/theme'
 import CurrencySwitch from './components/CurrencySwitch'
+import Logo from './components/Logo'
 
 type Tab = 'dashboard' | 'dynamics' | 'launches' | 'team' | 'activity' | 'settings' | 'help'
 const TABS: { id: Tab; label: string; short?: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
@@ -133,7 +134,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="logo">K</span>
+          <Logo />
           <div className="brand-text">
             <strong>Карабас</strong>
             <span>Запуски РК</span>
