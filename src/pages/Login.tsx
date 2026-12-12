@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { markLogin } from '../lib/activity'
+import Logo from '../components/Logo'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -22,7 +23,7 @@ export default function Login() {
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
         <div className="brand big">
-          <span className="logo">K</span>
+          <Logo />
           <div className="brand-text">
             <strong>Карабас</strong>
             <span>Робочий простір запусків РК</span>
