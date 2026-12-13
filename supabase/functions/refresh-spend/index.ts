@@ -56,6 +56,28 @@ async function accountsOf(admin: any, ids: string[], token: string) {
   }
   const missing = uniq.filter(id => !known.has(id))
   for (let i = 0; i < missing.length; i += 50) await lookup(missing.slice(i, i + 50))
+  // Meta інколи не віддає account_id щойно створених груп через ?ids= — шукаємо їх у списку груп кожного активного кабінету
+  const rest = missing.filter(id => !found.some(f => f.adset_id === id))
+  for (const acc of active) {
+    const left = rest.filter(id => !found.some(f => f.adset_id === id))
+    for (let i = 0; i < left.length; i += 50) {
+      const part = left.slice(i, i + 50)
+      let next: string | null = `${GRAPH}/act_${acc}/adsets?${new URLSearchParams({
+        fields: 'id',
+        filtering: JSON.stringify([{ field: 'id', operator: 'IN', value: part }]),
+        limit: '100',
+        access_token: token,
+      })}`
+      while (next) {
+        const res = await fetch(next, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
+        // deno-lint-ignore no-explicit-any
+        const body: any = res ? await res.json().catch(() => null) : null
+        if (!res?.ok || !body) break
+        for (const r of (body.data ?? []) as { id: string }[]) if (part.includes(r.id)) found.push({ adset_id: r.id, account_id: acc })
+        next = body.paging?.next ?? null
+      }
+    }
+  }
   if (found.length) {
     await admin.from('adset_accounts').upsert(found)
     for (const f of found) known.set(f.adset_id, f.account_id)
