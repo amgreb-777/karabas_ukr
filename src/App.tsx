@@ -11,6 +11,7 @@ import LaunchCard from './pages/LaunchCard'
 import Team from './pages/Team'
 import Activity from './pages/Activity'
 import Dynamics from './pages/Dynamics'
+import Analytics from './pages/Analytics'
 import Help from './pages/Help'
 import Settings from './pages/Settings'
 import { logSessionStart } from './lib/activity'
@@ -20,10 +21,11 @@ import { THEME_LABEL, useTheme } from './lib/theme'
 import CurrencySwitch from './components/CurrencySwitch'
 import Logo from './components/Logo'
 
-type Tab = 'dashboard' | 'dynamics' | 'launches' | 'team' | 'activity' | 'settings' | 'help'
+type Tab = 'dashboard' | 'dynamics' | 'analytics' | 'launches' | 'team' | 'activity' | 'settings' | 'help'
 const TABS: { id: Tab; label: string; short?: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { id: 'dashboard', label: 'Дашборд', icon: 'chart' },
   { id: 'dynamics', label: 'Динаміка помісячно', short: 'Динаміка', icon: 'trend' },
+  { id: 'analytics', label: 'Аналітика', icon: 'pie' },
   { id: 'launches', label: 'Запуски', icon: 'table' },
   { id: 'team', label: 'Команда', icon: 'users' },
   { id: 'activity', label: 'Журнал', icon: 'activity' },
@@ -144,7 +146,8 @@ export default function App() {
           {tabs.map(t => (
             <button key={t.id} className={'tab' + (current === t.id ? ' active' : '')} onClick={() => go(t.id)}>
               <Icon name={t.icon} />
-              {t.label}
+              <span className={t.short ? 'tab-full' : undefined}>{t.label}</span>
+              {t.short && <span className="tab-short">{t.short}</span>}
             </button>
           ))}
         </nav>
@@ -177,6 +180,8 @@ export default function App() {
           <Dashboard rows={data.rows} loading={data.loading} onOpenLaunches={i => go('launches', i ?? null)} />
         ) : current === 'dynamics' ? (
           <Dynamics launches={data.rows} />
+        ) : current === 'analytics' ? (
+          <Analytics />
         ) : current === 'launches' ? (
           <>
             {cardId !== null && (
