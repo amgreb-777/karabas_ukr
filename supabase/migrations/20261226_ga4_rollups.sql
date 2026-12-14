@@ -30,7 +30,7 @@ begin
   foreach t in array array['ga4_roll_traffic', 'ga4_roll_campaign', 'ga4_roll_items'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "members read" on public.%I', t);
-    execute format('create policy "members read" on public.%I for select to authenticated using (private.is_member())', t);
+    execute format('create policy "members read" on public.%I for select to authenticated using ((select private.is_member()))', t);
     execute format('revoke all on public.%I from anon', t);
   end loop;
 end $$;
@@ -51,17 +51,18 @@ begin
   select max(synced_at) into mx from ga4_traffic_daily;
   if mx is not null and (w is null or mx > w) then
     create temp table _d on commit drop as
-      select distinct property_id, date from ga4_traffic_daily where w is null or synced_at > w - interval '1 hour';
+      select distinct property_id, date from ga4_traffic_daily where w is null or synced_at > w - interval '10 minutes';
+    analyze _d;
     delete from ga4_roll_traffic r using _d where r.property_id = _d.property_id and r.date = _d.date;
     delete from ga4_roll_campaign r using _d where r.property_id = _d.property_id and r.date = _d.date;
     insert into ga4_roll_traffic
       select t.property_id, t.date, t.channel_group, t.source, t.medium, sum(sessions), sum(users), sum(new_users),
         sum(engaged_sessions), sum(engagement_sec), sum(purchases), sum(items), sum(revenue)
-      from ga4_traffic_daily t join _d using (property_id, date) group by 1, 2, 3, 4, 5;
+      from ga4_traffic_daily t where (t.property_id, t.date) in (select property_id, date from _d) group by 1, 2, 3, 4, 5;
     insert into ga4_roll_campaign
       select t.property_id, t.date, t.campaign, private.ga4_is_meta(t.source, t.channel_group),
         sum(sessions), sum(engaged_sessions), sum(purchases), sum(revenue)
-      from ga4_traffic_daily t join _d using (property_id, date) group by 1, 2, 3, 4;
+      from ga4_traffic_daily t where (t.property_id, t.date) in (select property_id, date from _d) group by 1, 2, 3, 4;
     get diagnostics n_t = row_count;
     insert into private.ga4_roll_state values ('traffic', mx) on conflict (name) do update set synced_upto = excluded.synced_upto;
     drop table _d;
@@ -72,11 +73,12 @@ begin
   select max(synced_at) into mx from ga4_items_daily;
   if mx is not null and (w is null or mx > w) then
     create temp table _d on commit drop as
-      select distinct property_id, date from ga4_items_daily where w is null or synced_at > w - interval '1 hour';
+      select distinct property_id, date from ga4_items_daily where w is null or synced_at > w - interval '10 minutes';
+    analyze _d;
     delete from ga4_roll_items r using _d where r.property_id = _d.property_id and r.date = _d.date;
     insert into ga4_roll_items
       select i.property_id, i.date, i.item_name, max(item_brand), sum(views), sum(tickets), sum(revenue)
-      from ga4_items_daily i join _d using (property_id, date) group by 1, 2, 3;
+      from ga4_items_daily i where (i.property_id, i.date) in (select property_id, date from _d) group by 1, 2, 3;
     get diagnostics n_i = row_count;
     insert into private.ga4_roll_state values ('items', mx) on conflict (name) do update set synced_upto = excluded.synced_upto;
     drop table _d;
@@ -89,4 +91,5 @@ select private.ga4_roll_refresh();
 
 -- Оновлення кожні 20 хвилин (synced_at відсікає незмінені дні, тож холості запуски дешеві)
 select cron.unschedule(jobid) from cron.job where jobname = 'ga4-roll-refresh';
-select cron.schedule('ga4-roll-refresh', '*/20 * * * *', 'select private.ga4_roll_refresh()');
+-- ліміт часу запиту ставимо в самій команді: атрибут функції не діє на вже запущений запит
+select cron.schedule('ga4-roll-refresh', '*/20 * * * *', $c$set statement_timeout = '10min'; select private.ga4_roll_refresh()$c$);

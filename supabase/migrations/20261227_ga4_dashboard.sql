@@ -1,4 +1,5 @@
 -- Сторінка «Аналітика»: зведення даних Google Analytics 4 (таблиці ga4_*) за період.
+-- Трафік і події читаються зі зведених таблиць ga4_roll_* (див. 20261226_ga4_rollups.sql) — вони в рази менші за сирі.
 -- p_part: overview | launches | content | audience (або all) — сторінка запитує частини паралельно,
 -- щоб кожен запит укладався в ліміт часу навіть на «холодному» кеші.
 -- Права — як у таблиць (security invoker + RLS «members read ga4 …»): читають лише учасники простору.
@@ -22,10 +23,11 @@ declare
 begin
   -- Ресурс GA4 простору (із «Налаштувань»); фільтр за ним дає індекси (property_id, date)
   pid := coalesce((select value->>'property_id' from workspace_config where key = 'google_analytics'), (select property_id from ga4_traffic_daily limit 1));
-  last_day := (select max(date) from ga4_traffic_daily where property_id = pid);
+  last_day := (select max(date) from ga4_roll_traffic where property_id = pid);
   with
-  t as (select * from ga4_traffic_daily where property_id = pid and date between p_from and p_to),
-  tp as (select * from ga4_traffic_daily where property_id = pid and date between q_from and q_to),
+  t as (select * from ga4_roll_traffic where property_id = pid and date between p_from and p_to),
+  tp as (select * from ga4_roll_traffic where property_id = pid and date between q_from and q_to),
+  tc as (select * from ga4_roll_campaign where property_id = pid and date between p_from and p_to),
   -- Трафік з реклами Meta: utm_source target/fb/ig/an/th/meta або канал Paid Social
   meta as (
     select * from t
@@ -35,7 +37,7 @@ begin
     select campaign,
       lower(regexp_replace(array_to_string((string_to_array(campaign, ' / '))[1:4], ' / '), '\s*[—-]\s*(копия|копія|copy).*$', '', 'i')) as k,
       sum(sessions) s, sum(purchases) p, sum(revenue) r, sum(engaged_sessions) e
-    from meta where campaign like '%/%/%/%' group by 1
+    from tc where is_meta and campaign like '%/%/%/%' group by 1
   ),
   lk as (
     select distinct on (k) k, id, adset_id from (
@@ -56,7 +58,7 @@ begin
   )
   select jsonb_build_object(
     'from', p_from, 'to', p_to, 'prev_from', q_from, 'prev_to', q_to,
-    'range', jsonb_build_object('min', (select min(date) from ga4_traffic_daily where property_id = pid), 'max', last_day,
+    'range', jsonb_build_object('min', (select min(date) from ga4_roll_traffic where property_id = pid), 'max', last_day,
       'synced_at', (select max(synced_at) from ga4_traffic_daily where property_id = pid and date = last_day)),
     'totals', case when p_part in ('all', 'overview') then (select jsonb_build_object(
         'sessions', coalesce(sum(sessions), 0), 'users', coalesce(sum(users), 0), 'new_users', coalesce(sum(new_users), 0),
@@ -78,13 +80,13 @@ begin
         from t group by 1 order by sum(revenue) desc, sum(sessions) desc limit 15) x), '[]') end,
     'campaigns', case when p_part in ('all', 'overview') then coalesce((select jsonb_agg(x order by x.revenue desc, x.sessions desc) from (
         select campaign as name, sum(sessions) sessions, sum(purchases) purchases, sum(revenue) revenue
-        from t where campaign not in ('(organic)', '(direct)', '(referral)', '(not set)', '')
+        from tc where campaign not in ('(organic)', '(direct)', '(referral)', '(not set)', '')
         group by 1 order by sum(revenue) desc, sum(sessions) desc limit 15) x), '[]') end,
     'meta_placements', case when p_part in ('all', 'launches') then coalesce((select jsonb_agg(x order by x.sessions desc) from (
         select lower(source) || ' / ' || lower(medium) as name, sum(sessions) sessions, sum(engaged_sessions) engaged, sum(purchases) purchases, sum(revenue) revenue
         from meta group by 1 order by sum(sessions) desc limit 12) x), '[]') end,
     'meta_totals', case when p_part in ('all', 'launches') then (select jsonb_build_object('sessions', coalesce(sum(sessions), 0), 'purchases', coalesce(sum(purchases), 0),
-        'revenue', coalesce(sum(revenue), 0), 'campaigns', count(distinct campaign)) from meta) end,
+        'revenue', coalesce(sum(revenue), 0), 'campaigns', (select count(distinct campaign) from tc where is_meta)) from meta) end,
     'meta_matched', case when p_part in ('all', 'launches') then (select jsonb_build_object('campaigns', count(*) filter (where k in (select k from lk)), 'all', count(*),
         'sessions', coalesce(sum(s) filter (where k in (select k from lk)), 0)) from camp) end,
     'launches', case when p_part in ('all', 'launches') then coalesce((select jsonb_agg(x order by x.revenue desc, x.sessions desc) from (
@@ -104,7 +106,7 @@ begin
         from ga4_geo_daily where property_id = pid and date between p_from and p_to group by 1 order by sum(revenue) desc limit 15) x), '[]') end,
     'items', case when p_part in ('all', 'content') then coalesce((select jsonb_agg(x order by x.revenue desc) from (
         select item_name as name, max(item_brand) brand, sum(views) views, sum(tickets) tickets, sum(revenue) revenue
-        from ga4_items_daily where property_id = pid and date between p_from and p_to group by 1 order by sum(revenue) desc limit 20) x), '[]') end,
+        from ga4_roll_items where property_id = pid and date between p_from and p_to group by 1 order by sum(revenue) desc limit 20) x), '[]') end,
     'landing', case when p_part in ('all', 'content') then coalesce((select jsonb_agg(x order by x.sessions desc) from (
         select page as name, sum(sessions) sessions, sum(engaged_sessions) engaged, sum(purchases) purchases, sum(revenue) revenue
         from ga4_landing_daily where property_id = pid and date between p_from and p_to group by 1 order by sum(sessions) desc limit 15) x), '[]') end,

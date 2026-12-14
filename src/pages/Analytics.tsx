@@ -51,9 +51,10 @@ const PRESETS: { id: Preset; label: string }[] = [
   { id: 'prev-month', label: 'Минулий місяць' },
   { id: '90', label: '90 днів' },
 ]
-/** Період до вчора включно: GA4 за сьогодні ще неповний. */
-function presetRange(p: Preset): [string, string] {
-  const y = kyivDay(-1)
+/** Період до вчора включно (GA4 за сьогодні ще неповний), але не далі останнього дня з даними:
+ *  до ранкової синхронізації вчорашнього дня в базі ще немає, і порівняння було б хибним. */
+function presetRange(p: Preset, last?: string | null): [string, string] {
+  const y = last && last < kyivDay(-1) ? last : kyivDay(-1)
   if (p === '7') return [addDays(y, -6), y]
   if (p === '30') return [addDays(y, -29), y]
   if (p === '90') return [addDays(y, -89), y]
@@ -139,6 +140,13 @@ export default function Analytics() {
   }, [range[0], range[1], reloadKey])
   const loading = Object.values(status).some(v => v === 'loading')
   const rep = (parts.overview ? Object.assign({}, ...PARTS.map(x => parts[x] ?? {})) : null) as Report | null
+  // Останній день із даними GA4; якщо вчорашнього ще немає — зсуваємо готовий період на день раніше
+  const lastDay = rep?.range.max ?? null
+  useEffect(() => {
+    if (!lastDay || preset === 'custom') return
+    const next = presetRange(preset, lastDay)
+    if (next[0] !== range[0] || next[1] !== range[1]) setRange(next)
+  }, [lastDay, preset])
   /** Розділ частини: дані — або заглушка «завантаження» / помилка з кнопкою повтору. */
   const wait = (part: string, title: string, render: () => React.ReactNode) => {
     const st = status[part]
@@ -160,7 +168,7 @@ export default function Analytics() {
     </section>
   )
 
-  const pick = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p)) }
+  const pick = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p, lastDay)) }
   const setFrom = (v: string) => { if (v) { setPreset('custom'); setRange(([, b]) => [v, v > b ? v : b]) } }
   const setTo = (v: string) => { if (v) { setPreset('custom'); setRange(([a]) => [v < a ? v : a, v]) } }
 
