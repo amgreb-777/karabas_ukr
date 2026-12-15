@@ -20,6 +20,7 @@ import { Icon } from './components/Icon'
 import { THEME_LABEL, useTheme } from './lib/theme'
 import CurrencySwitch from './components/CurrencySwitch'
 import Logo from './components/Logo'
+import TabsNav from './components/TabsNav'
 
 type Tab = 'dashboard' | 'dynamics' | 'analytics' | 'launches' | 'team' | 'activity' | 'settings' | 'help'
 const TABS: { id: Tab; label: string; short?: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
@@ -142,7 +143,7 @@ export default function App() {
             <span>Запуски РК</span>
           </div>
         </div>
-        <nav className="tabs" aria-label="Розділи">
+        <TabsNav active={current}>
           {tabs.map(t => (
             <button key={t.id} className={'tab' + (current === t.id ? ' active' : '')} onClick={() => go(t.id)}>
               <Icon name={t.icon} />
@@ -150,7 +151,7 @@ export default function App() {
               {t.short && <span className="tab-short">{t.short}</span>}
             </button>
           ))}
-        </nav>
+        </TabsNav>
         <div className="user">
           <span className="user-email" title={email}>{email}</span>
           {role && <span className={'role-badge role-' + role}>{roleLabel(role)}</span>}
