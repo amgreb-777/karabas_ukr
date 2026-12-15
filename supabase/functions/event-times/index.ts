@@ -149,7 +149,8 @@ Deno.serve(async req => {
   }
 
   // Сторінки karabas.com (одна сторінка може бути в кількох запусках)
-  const pageUrl = (u: string) => u.trim().replace(/\/order\/?$/, '/').replace(/[?#].*$/, '')
+  // Без параметрів, зі злитими подвійними слешами в шляху («…/tnmk-novyy-vertep-2//» → «…/tnmk-novyy-vertep-2/») і без /order/ у кінці
+  const pageUrl = (u: string) => u.trim().replace(/[?#].*$/, '').replace(/^(https?:\/\/)(.*)$/i, (_, p: string, rest: string) => p + rest.replace(/\/{2,}/g, '/')).replace(/\/order\/?$/, '/')
   const okUrl = (u: string | null): u is string => !!u && /^https:\/\/([a-z0-9-]+\.)?karabas\.(com|co|pl|de|ch|cz|dk|it|es)\//i.test(u.trim())
   const urls = [...new Set(needPage.map(r => r.event_url).filter(okUrl).map(pageUrl))]
   const pages = new Map<string, string | { error: string }>()
