@@ -134,6 +134,22 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const [payF, setPayF] = useState<'' | 'due' | PayState>('')
   const [showPay, setShowPay] = useState(false)
 
+  // Рядок, з якого відкрили редактор: після закриття фокус повертається на нього (для роботи з клавіатури)
+  const opener = useRef<HTMLElement | null>(null)
+  const openRow = (r: Launch, el: HTMLElement) => { opener.current = el; setEditing(r) }
+  /** Enter або пробіл на самому рядку відкриває редактор; клавіші у вкладених кнопках і полях рядок не чіпає */
+  const rowKey = (r: Launch) => (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+    e.preventDefault()
+    openRow(r, e.currentTarget)
+  }
+  useEffect(() => {
+    if (editing !== null || !opener.current) return
+    const el = opener.current
+    opener.current = null
+    if (el.isConnected) el.focus({ preventScroll: true })
+  }, [editing])
+
   // Відкрити запуск, обраний на дашборді, щойно він є в даних
   const opened = useRef<LaunchesIntent | null>(null)
   useEffect(() => {
@@ -794,7 +810,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
             {visible.map(r => {
               const d = daysUntil(r.event_date)
               return (
-                <tr key={r.id} onClick={() => setEditing(r)} className={rowCls(r)}>
+                <tr key={r.id} onClick={e => openRow(r, e.currentTarget)} onKeyDown={rowKey(r)} tabIndex={0} aria-haspopup="dialog" className={rowCls(r)}>
                   <td className="c-no muted">
                     {hasCard(r)
                       ? <a className="no-link" href={cardHref(r.id)} onClick={e => e.stopPropagation()} title="Відкрити картку запуску">{launchNo(r)}</a>
@@ -850,7 +866,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
         {visible.map(r => {
           const d = daysUntil(r.event_date)
           return (
-            <li key={r.id} className={'lcard card ' + rowCls(r)} onClick={() => setEditing(r)}>
+            <li key={r.id} className={'lcard card ' + rowCls(r)} onClick={e => openRow(r, e.currentTarget)} onKeyDown={rowKey(r)} tabIndex={0} aria-haspopup="dialog">
               <div className="lcard-top">
                 <span className="muted small">
                   {hasCard(r)
