@@ -57,6 +57,8 @@ export interface SecondarySeries {
   /** Значення за індексом data; null — даних за цей день немає */
   values: (number | null)[]
   format: (n: number) => string
+  /** Коротший підпис над стовпчиком у режимі labels="all" (напр. без «шт») */
+  short?: (n: number) => string
   /** Пояснення до значення в підказці, напр. «за 2 дні» */
   notes?: (string | null)[]
   height?: number
@@ -64,6 +66,18 @@ export interface SecondarySeries {
 
 /** Вертикальна стовпчикова діаграма з підказкою при наведенні.
  *  secondary — окрема смуга під віссю з другою серією (наприклад, квитки за день під витратами). */
+/** Які стовпчики підписати. «all»: кожен, якщо найдовший підпис уміщається в ширину стовпчика;
+ *  інакше — кожен n-й (і завжди пік), щоб підписи не налазили один на одного. */
+function labelSet(vals: (number | null)[], fmt: (n: number) => string, band: number, peak: number, mode: 'peak' | 'all'): Set<number> {
+  if (mode === 'peak') return new Set([peak])
+  const w = Math.max(0, ...vals.map(v => (v ? fmt(v).length * 6.6 : 0))) + 4
+  const every = w <= band ? 1 : Math.ceil(w / band)
+  const out = new Set<number>()
+  if (every > 1 && vals[peak]) out.add(peak)
+  vals.forEach((v, i) => { if (v && i % every === 0 && (every === 1 || Math.abs(i - peak) >= every)) out.add(i) })
+  return out
+}
+
 export function ColumnChart({
   data: rawData,
   height = 240,
@@ -73,6 +87,8 @@ export function ColumnChart({
   ariaLabel,
   emptyText = 'Немає даних за цей період',
   secondary,
+  labels = 'peak',
+  labelFormat,
 }: {
   data: Datum[]
   height?: number
@@ -82,6 +98,10 @@ export function ColumnChart({
   ariaLabel: string
   emptyText?: string
   secondary?: SecondarySeries
+  /** Підписи значень: лише пік (за замовчуванням) або кожен стовпчик, якщо підписи вміщаються */
+  labels?: 'peak' | 'all'
+  /** Формат підписів над стовпчиками (за замовчуванням — як осі) */
+  labelFormat?: (n: number) => string
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
@@ -104,11 +124,16 @@ export function ColumnChart({
   const labelEvery = band < 40 ? Math.ceil(40 / band) : 1
   const peak = data.reduce((m, d, i) => (d.value > (data[m]?.value ?? -1) ? i : m), 0)
   // друга смуга: від height+18 (підпис) до total-6 (вісь)
-  const sTop = height + 22
+  // з підписами на кожному стовпчику — більший відступ, щоб підпис найвищого не налазив на назву смуги
+  const sTop = height + (labels === 'all' ? 30 : 22)
   const sBase = total - 6
   const sMax = sec ? niceMax(Math.max(0, ...sec.values.map(v => v ?? 0))) : 1
   const sy = (v: number) => sBase - (Math.max(0, v) / sMax) * (sBase - sTop)
   const sPeak = sec ? sec.values.reduce<number>((m, v, i) => ((v ?? -1) > (sec.values[m] ?? -1) ? i : m), 0) : -1
+  const lf = labelFormat ?? format
+  const sf = sec ? (labels === 'all' && sec.short ? sec.short : sec.format) : format
+  const mainLabels = labelSet(data.map(d => d.value), lf, band, peak, labels)
+  const secLabels = sec ? labelSet(sec.values, sf, band, sPeak, labels) : new Set<number>()
 
   return (
     <div className="chart" ref={ref} style={{ height: total }}>
@@ -126,13 +151,12 @@ export function ColumnChart({
               const h = Math.max(0, sBase - top)
               const r = Math.min(4, h, barW / 2)
               const path = h > 0 ? `M${x},${sBase} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${sBase} Z` : ''
-              return (
-                <g key={i}>
-                  {path && <path d={path} className={'bar2' + (hover === i ? ' hover' : '')} />}
-                  {(i === sPeak || hover === i) && v > 0 && <text x={x + barW / 2} y={top - 4} textAnchor="middle" className="bar-label">{sec.format(v)}</text>}
-                </g>
-              )
+              return path ? <path key={i} d={path} className={'bar2' + (hover === i ? ' hover' : '')} /> : null
             })}
+            {/* підписи окремим шаром поверх усіх стовпчиків, щоб сусідній вищий стовпчик їх не закривав */}
+            {sec.values.map((v, i) => (v != null && v > 0 && (secLabels.has(i) || hover === i)
+              ? <text key={'l' + i} x={pad.left + band * i + band / 2} y={sy(v) - 4} textAnchor="middle" className={'bar-label' + (labels === 'all' ? ' halo' : '')}>{sf(v)}</text>
+              : null))}
           </g>
         )}
         {ticks.map((t, ti) => (
@@ -153,9 +177,6 @@ export function ColumnChart({
           return (
             <g key={d.key}>
               {path && <path d={path} className={'bar' + (hover === i ? ' hover' : '') + (dim ? ' dim' : '')} />}
-              {(i === peak || hover === i) && d.value > 0 && (
-                <text x={x + barW / 2} y={top - 6} textAnchor="middle" className="bar-label">{format(d.value)}</text>
-              )}
               {i % labelEvery === 0 && (
                 <text x={pad.left + band * i + band / 2} y={height - 8} textAnchor="middle" className="tick">{d.label}</text>
               )}
@@ -174,6 +195,9 @@ export function ColumnChart({
             </g>
           )
         })}
+        {data.map((d, i) => (d.value > 0 && (mainLabels.has(i) || hover === i)
+          ? <text key={'l' + d.key} x={pad.left + band * i + band / 2} y={y(d.value) - 6} textAnchor="middle" className={'bar-label' + (labels === 'all' ? ' halo' : '')}>{lf(d.value)}</text>
+          : null))}
       </svg>}
       {hover !== null && data[hover] && (
         <div
@@ -184,7 +208,7 @@ export function ColumnChart({
           }}
         >
           <div className="tt-title">{data[hover].hint ?? data[hover].label}</div>
-          <div className="tt-value">{format(data[hover].value)}</div>
+          <div className="tt-value">{lf(data[hover].value)}</div>
           {sec && (
             <div className="tt-sec">
               {sec.label}: <b>{sec.values[hover] != null ? sec.format(sec.values[hover]!) : 'немає даних'}</b>

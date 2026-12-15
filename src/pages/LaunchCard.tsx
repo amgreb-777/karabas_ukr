@@ -74,6 +74,7 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
       : d.ticketsDelta == null ? `перший знімок, всього ${fmtNum(d.tickets)} шт`
       : [d.deltaDays > 1 ? `за ${days(d.deltaDays)}` : null, d.ticketsDelta < 0 ? `коригування −${fmtNum(-d.ticketsDelta)} шт (проданих стало менше)` : null, `всього ${fmtNum(d.tickets)} шт`].filter(Boolean).join(' · ')),
     format: (n: number) => `${fmtNum(n)} шт`,
+    short: (n: number) => fmtNum(n),
   }), [rows])
   const lastSnap = [...rows].reverse().find(d => d.tickets != null)
   const byEvent = useMemo(() => salesByEvent(allLaunches ?? (launch ? [launch] : [])), [allLaunches, launch])
@@ -276,6 +277,8 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
           ariaLabel="Витрати Meta і продані квитки по днях"
           emptyText={card.syncing || !card.loaded ? 'Завантаження…' : 'Показів ще не було'}
           secondary={ticketsSeries}
+          labels="all"
+          labelFormat={n => (n >= 100 ? fmtMoney(Math.round(n)) : fmtMoneyCents(n))}
         />
         {card.snapshots.length > 0 && card.snapshots.length < 2 && (
           <p className="muted small lc-note">Продажі по днях рахуються як різниця між щоденними знімками звіту (щодня о 9:00). Перший знімок — {fmtDate(card.snapshots[0].day)}, приріст з’явиться з наступного.</p>
@@ -413,8 +416,11 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
         onSetAdStatus={canEdit ? async (adId, status) => { const now = await card.setAdStatus(adId, status); onChanged?.(); return now } : undefined} />
 
       <div className="lc-grid">
-        <section className="card lc-section">
-          <h2>Дані запуску</h2>
+        <Collapsible title="Дані запуску" summary={[
+          l.campaign_type, l.status,
+          l.total_budget != null ? `бюджет ${fmtMoney(l.total_budget)}` : l.daily_budget != null ? `${fmtMoney(l.daily_budget)} на день` : null,
+          l.meta_status ? `Meta: ${l.meta_status.replace(/\s*\(.*\)$/, '').toLowerCase()}` : null,
+        ].filter(Boolean).join(' · ')}>
           <dl className="lc-dl">
             <Field k="Дата події" v={l.event_date ? `${weekday(l.event_date)}, ${fmtDate(l.event_date)}` : null} />
             <Field k="Час події" v={l.event_time ? `${l.event_time} · ${eventTimeSource(l.event_time_source)}` : null} />
@@ -438,16 +444,15 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
             <Field k="Сторінка події" v={l.event_url} link />
             <Field k="Оновлено" v={fmtDateTime(l.updated_at)} />
           </dl>
-        </section>
+        </Collapsible>
 
         <div className="lc-col">
           {(l.brief || l.headline || l.ad_text) && (
-            <section className="card lc-section">
-              <h2>Тексти</h2>
+            <Collapsible title="Тексти" summary={[l.brief && 'завдання на запуск', l.headline && 'заголовок', l.ad_text && 'текст оголошення'].filter(Boolean).join(', ')}>
               {l.brief && <><h3>Завдання на запуск</h3><p className="lc-text">{l.brief}</p></>}
               {l.headline && <><h3>Заголовок</h3><p className="lc-text">{l.headline}</p></>}
               {l.ad_text && <><h3>Текст оголошення</h3><p className="lc-text">{l.ad_text}</p></>}
-            </section>
+            </Collapsible>
           )}
           <section className="card lc-section">
             <h2>Звіти</h2>
@@ -494,6 +499,26 @@ function Source({ name, info }: { name: string; info: SourceInfo }) {
       <span className="lc-src-text">{info.text}</span>
       {info.detail && info.state !== 'ok' && <span className="lc-src-detail">{info.detail}</span>}
     </span>
+  )
+}
+
+/** Розділ унизу картки: спершу згорнутий — заголовок, короткий підсумок і кнопка «Подробиці». */
+function Collapsible({ title, summary, children }: { title: string; summary?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = `lc-${title.replace(/\s+/g, '-')}`
+  return (
+    <section className={'card lc-section lc-collapsible' + (open ? ' open' : '')}>
+      <div className="lc-coll-head">
+        <div className="lc-coll-title">
+          <h2>{title}</h2>
+          {!open && summary && <p className="muted small">{summary}</p>}
+        </div>
+        <button type="button" className="btn small lc-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>
+          {open ? 'Згорнути' : 'Подробиці'}<Icon name="arrowRight" size={13} className="lc-chev" />
+        </button>
+      </div>
+      {open && <div id={id} className="lc-coll-body">{children}</div>}
+    </section>
   )
 }
 
