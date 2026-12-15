@@ -106,68 +106,110 @@ function AdToggle({ ad, n, onSet }: { ad: AdItem; n: number; onSet: SetAdStatus 
   )
 }
 
-function AdCard({ ad, n, onSetStatus }: { ad: AdItem; n: number; onSetStatus?: SetAdStatus }) {
+/** Мініатюра крео для згорнутого рядка. */
+function Thumb({ media }: { media: AdMedia[] }) {
+  const [broken, setBroken] = useState(false)
+  const m = media[0]
+  return (
+    <span className="ad-thumb" aria-hidden>
+      {m && !broken
+        ? <img src={m.url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+        : <Icon name="eye" size={16} />}
+      {m?.kind === 'video' && !broken && <span className="ad-play small"><Icon name="play" size={10} /></span>}
+    </span>
+  )
+}
+
+function AdCard({ ad, n, best, open, onToggle, onSetStatus }: {
+  ad: AdItem; n: number
+  /** Найнижча ціна покупки серед оголошень групи */
+  best: boolean
+  /** Розгорнуто подробиці (стан тримає розділ — для кнопки «Розгорнути всі») */
+  open: boolean
+  onToggle: () => void
+  onSetStatus?: SetAdStatus
+}) {
   const c = ad.creative
   const s = ad.stats
   const ctr = s && s.impressions ? (s.link_clicks / s.impressions) * 100 : null
   const link = (u: string) => <a href={u} target="_blank" rel="noreferrer" className="ad-link">{u}</a>
+  const bodyId = `ad-body-${ad.id}`
   return (
-    <article className="ad-card">
-      <Media media={c.media} name={ad.name ?? ''} />
-      <div className="ad-body">
-        <div className="ad-head">
-          <div>
-            <div className="ad-title">
-              <b>Оголошення {n}</b>{statusChip(ad.effective_status)}
-              {onSetStatus && <AdToggle ad={ad} n={n} onSet={onSetStatus} />}
-            </div>
-            <div className="muted small ad-name" title={ad.name ?? ''}>{ad.name}</div>
+    <article className={'ad-card' + (open ? ' open' : '')}>
+      <div className="ad-sum">
+        <Thumb media={c.media} />
+        <div className="ad-sum-title">
+          <div className="ad-title">
+            <b>Оголошення {n}</b>{statusChip(ad.effective_status)}
+            {best && <span className="ad-best" title="Найнижча ціна покупки серед оголошень цієї групи">найдешевша покупка</span>}
+            {onSetStatus && <AdToggle ad={ad} n={n} onSet={onSetStatus} />}
           </div>
-          <div className="ad-links">
-            {ad.preview_link && <a className="btn small" href={ad.preview_link} target="_blank" rel="noreferrer"><Icon name="eye" size={14} />Превʼю</a>}
-            {c.post_link && <a className="btn small" href={c.post_link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Допис</a>}
-            {c.instagram_link && <a className="btn small" href={c.instagram_link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Instagram</a>}
-          </div>
+          <div className="muted small ad-name" title={ad.name ?? ''}>{ad.name}</div>
         </div>
-
-        {(ad.issues.length > 0 || ad.review.length > 0) && (
-          <div className="notice err small">{[...ad.issues, ...ad.review].join(' · ')}</div>
-        )}
-
-        {s && (
-          <div className="ad-stats">
-            <span><b>{fmtMoneyCents(s.spend)}</b> витрачено</span>
-            <span><b>{fmtNum(s.impressions)}</b> показів</span>
-            <span><b>{fmtNum(s.link_clicks)}</b> кліків{ctr !== null && <> · CTR {fmtNum(ctr, 2)}%</>}</span>
-            <span><b>{fmtNum(s.purchases)}</b> покупок{s.purchases > 0 && <> · {fmtMoneyCents(s.spend / s.purchases)}</>}</span>
-            <span>охоплення {fmtNum(s.reach)} · частота {fmtNum(s.frequency, 2)}</span>
-          </div>
-        )}
-
-        <div className="ad-rows">
-          <Rows label="Основний текст" items={c.texts} render={t => <LongText text={t} />} />
-          <Rows label="Заголовок" items={c.headlines} />
-          <Rows label="Опис" items={c.descriptions} />
-          <Rows label="Посилання" items={c.links} render={link} />
-          <Rows label="Кнопка" items={c.ctas} />
-          {c.url_tags && <Rows label="UTM-мітки" items={[c.url_tags]} render={u => <code className="ad-code">{u}</code>} />}
-          <Rows label="Відео" items={c.video_links} render={link} />
-          <div className="ad-row">
-            <span className="ad-label">Крео</span>
-            <div className="ad-vals"><div>{TYPE[c.type]}{c.name ? <span className="muted"> · {c.name}</span> : null}</div></div>
-          </div>
-          <div className="ad-row">
-            <span className="ad-label">ID</span>
-            <div className="ad-vals mono"><div>оголошення {ad.id}{c.id ? ` · крео ${c.id}` : ''}</div></div>
-          </div>
-          {(ad.created_time || ad.updated_time) && (
-            <div className="ad-row">
-              <span className="ad-label">Дати</span>
-              <div className="ad-vals"><div>{ad.created_time ? `створено ${fmtDateTime(ad.created_time)}` : null}{ad.updated_time ? ` · змінено ${fmtDateTime(ad.updated_time)}` : ''}</div></div>
-            </div>
-          )}
-        </div>
+        <dl className="ad-kpis">
+          <div><dt>Витрачено</dt><dd>{s ? fmtMoneyCents(s.spend) : '—'}</dd></div>
+          <div><dt>Покупки</dt><dd>{s ? fmtNum(s.purchases) : '—'}</dd></div>
+          <div><dt>Ціна покупки</dt><dd>{s && s.purchases > 0 ? fmtMoneyCents(s.spend / s.purchases) : '—'}</dd></div>
+          <div><dt>CTR</dt><dd>{ctr !== null ? `${fmtNum(ctr, 2)}%` : '—'}</dd></div>
+          <div><dt>Ціна кліку</dt><dd>{s && s.link_clicks > 0 ? fmtMoneyCents(s.spend / s.link_clicks) : '—'}</dd></div>
+        </dl>
+        <button type="button" className="btn small ad-more" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+          {open ? 'Згорнути' : 'Подробиці'}<Icon name="arrowRight" size={13} className="ad-chev" />
+        </button>
       </div>
+
+      {(ad.issues.length > 0 || ad.review.length > 0) && (
+        <div className="notice err small">{[...ad.issues, ...ad.review].join(' · ')}</div>
+      )}
+
+      {open && (
+        <div className="ad-full" id={bodyId}>
+          <Media media={c.media} name={ad.name ?? ''} />
+          <div className="ad-body">
+            {(ad.preview_link || c.post_link || c.instagram_link) && (
+              <div className="ad-links">
+                {ad.preview_link && <a className="btn small" href={ad.preview_link} target="_blank" rel="noreferrer"><Icon name="eye" size={14} />Превʼю</a>}
+                {c.post_link && <a className="btn small" href={c.post_link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Допис</a>}
+                {c.instagram_link && <a className="btn small" href={c.instagram_link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Instagram</a>}
+              </div>
+            )}
+
+            {s && (
+              <div className="ad-stats">
+                <span><b>{fmtNum(s.impressions)}</b> показів</span>
+                <span><b>{fmtNum(s.link_clicks)}</b> кліків</span>
+                <span>охоплення <b>{fmtNum(s.reach)}</b></span>
+                <span>частота <b>{fmtNum(s.frequency, 2)}</b></span>
+                {s.impressions > 0 && <span>CPM <b>{fmtMoneyCents((s.spend / s.impressions) * 1000)}</b></span>}
+              </div>
+            )}
+
+            <div className="ad-rows">
+              <Rows label="Основний текст" items={c.texts} render={t => <LongText text={t} />} />
+              <Rows label="Заголовок" items={c.headlines} />
+              <Rows label="Опис" items={c.descriptions} />
+              <Rows label="Посилання" items={c.links} render={link} />
+              <Rows label="Кнопка" items={c.ctas} />
+              {c.url_tags && <Rows label="UTM-мітки" items={[c.url_tags]} render={u => <code className="ad-code">{u}</code>} />}
+              <Rows label="Відео" items={c.video_links} render={link} />
+              <div className="ad-row">
+                <span className="ad-label">Крео</span>
+                <div className="ad-vals"><div>{TYPE[c.type]}{c.name ? <span className="muted"> · {c.name}</span> : null}</div></div>
+              </div>
+              <div className="ad-row">
+                <span className="ad-label">ID</span>
+                <div className="ad-vals mono"><div>оголошення {ad.id}{c.id ? ` · крео ${c.id}` : ''}</div></div>
+              </div>
+              {(ad.created_time || ad.updated_time) && (
+                <div className="ad-row">
+                  <span className="ad-label">Дати</span>
+                  <div className="ad-vals"><div>{ad.created_time ? `створено ${fmtDateTime(ad.created_time)}` : null}{ad.updated_time ? ` · змінено ${fmtDateTime(ad.updated_time)}` : ''}</div></div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   )
 }
@@ -185,6 +227,13 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
   const ads = data?.ads ?? []
   const live = ads.filter(a => a.effective_status === 'ACTIVE').length
   const set = data?.adset
+  // Усі оголошення спершу згорнуті; кнопка в заголовку розгортає / згортає всі разом
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set())
+  const allOpen = ads.length > 0 && ads.every(a => openIds.has(a.id))
+  const toggle = (id: string) => setOpenIds(prev => { const n = new Set(prev); if (!n.delete(id)) n.add(id); return n })
+  // Найдешевша покупка — лише коли є з чим порівнювати (хоча б два оголошення з покупками)
+  const priced = ads.filter(a => a.stats && a.stats.purchases > 0)
+  const bestId = priced.length > 1 ? priced.reduce((b, a) => (a.stats!.spend / a.stats!.purchases < b.stats!.spend / b.stats!.purchases ? a : b)).id : null
   return (
     <section className="card lc-section lc-ads">
       <div className="lc-sec-head">
@@ -195,11 +244,18 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
             {set?.name && <> · група «{set.name}»</>}
           </p>
         </div>
-        {hasAdset && (
-          <button className="btn" onClick={onRefresh} disabled={syncing}>
-            <Icon name="refresh" className={syncing ? 'spin' : undefined} /><span className="hide-sm">Оновити</span>
-          </button>
-        )}
+        <div className="lc-sec-actions">
+          {ads.length > 1 && (
+            <button className="btn" aria-pressed={allOpen} onClick={() => setOpenIds(allOpen ? new Set() : new Set(ads.map(a => a.id)))}>
+              {allOpen ? 'Згорнути всі' : 'Розгорнути всі'}
+            </button>
+          )}
+          {hasAdset && (
+            <button className="btn" onClick={onRefresh} disabled={syncing}>
+              <Icon name="refresh" className={syncing ? 'spin' : undefined} /><span className="hide-sm">Оновити</span>
+            </button>
+          )}
+        </div>
       </div>
       {(error || data?.error) && <div className="notice err">{error ?? data?.error}</div>}
 
@@ -215,7 +271,7 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
       )}
 
       {ads.length > 0
-        ? <div className="ad-list">{ads.map((a, k) => <AdCard key={a.id} ad={a} n={k + 1} onSetStatus={onSetAdStatus} />)}</div>
+        ? <div className="ad-list">{ads.map((a, k) => <AdCard key={a.id} ad={a} n={k + 1} best={a.id === bestId} open={openIds.has(a.id)} onToggle={() => toggle(a.id)} onSetStatus={onSetAdStatus} />)}</div>
         : !syncing && data && !data.error && <p className="muted">У групі немає оголошень.</p>}
     </section>
   )
