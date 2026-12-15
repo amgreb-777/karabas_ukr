@@ -49,10 +49,12 @@ export function dateMatches(iso: string | null | undefined, t: Extract<Term, { k
 
 /**
  * Перевірка однієї умови. hay — увесь текст запуску в нижньому регістрі.
- * Дата порівнюється лише з датою події (щоб «5.12» не знаходило «25.12» у примітках).
+ * Дата порівнюється лише з датою події (щоб «5.12» не знаходило «25.12» у примітках),
+ * посилання — лише з посиланням на подію: у брифах і примітках бувають посилання на інші
+ * міста кампанії, і тоді пошук за однією подією знаходив би всю кампанію.
  */
 export function termMatches(t: Term, hay: string, eventUrl: string | null | undefined, eventDate: string | null | undefined): boolean {
   if (t.kind === 'date') return dateMatches(eventDate, t)
-  if (hay.includes(t.text)) return true
-  return t.kind === 'url' && urlMatches(eventUrl, t.text)
+  if (t.kind === 'url') return urlMatches(eventUrl, t.text)
+  return hay.includes(t.text)
 }
