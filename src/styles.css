@@ -189,7 +189,7 @@ h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap:
 .section-title { font-size: 17px; font-weight: 650; margin-top: 12px; color: var(--text); }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .page-head p { margin: 4px 0 0; }
-.head-actions { display: flex; gap: 8px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .show-sm { display: none; }
 .bottom-nav { display: none; }
 
