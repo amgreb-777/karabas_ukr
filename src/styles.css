@@ -900,6 +900,14 @@ a.no-link:hover { border-bottom-style: solid; }
 .lc-foot { margin: 0; }
 
 .lc-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.lc-coll-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.lc-coll-title { min-width: 0; }
+.lc-coll-title p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.lc-more { gap: 6px; white-space: nowrap; flex: none; }
+.lc-chev { transition: transform .15s cubic-bezier(.23, 1, .32, 1); }
+.lc-collapsible.open .lc-chev { transform: rotate(90deg); }
+.lc-coll-body { display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .lc-chev { transition: none; } }
 .lc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .lc-dl { display: grid; grid-template-columns: minmax(130px, 38%) 1fr; gap: 8px 14px; margin: 0; }
 .lc-dl dt { color: var(--text-2); font-size: 13px; }
