@@ -778,7 +778,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
         <table className="grid-table">
           <thead>
             <tr>
-              <Th k="row_no" className="c-no" tip="Номер запуску в робочій таблиці. Підкреслений — відкриває картку події">№</Th>
+              <Th k="row_no" className="c-no" tip="Номер запуску в робочій таблиці. Кнопка «Картка» під ним відкриває картку події">№</Th>
               <Th k="campaign_type" tip="Тип рекламної кампанії: чий бюджет і формат">Тип РК</Th>
               <Th k="start_date" tip="Дата старту рекламної кампанії за планом">Старт</Th>
               <th className="th-pair" aria-sort={sort.key === 'event_date' || sort.key === 'event_time' ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
@@ -811,10 +811,9 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               const d = daysUntil(r.event_date)
               return (
                 <tr key={r.id} onClick={e => openRow(r, e.currentTarget)} onKeyDown={rowKey(r)} tabIndex={0} aria-haspopup="dialog" className={rowCls(r)}>
-                  <td className="c-no muted">
-                    {hasCard(r)
-                      ? <a className="no-link" href={cardHref(r.id)} onClick={e => e.stopPropagation()} title="Відкрити картку запуску">{launchNo(r)}</a>
-                      : launchNo(r)}
+                  <td className="c-no">
+                    <span className="no-num">{launchNo(r)}</span>
+                    {hasCard(r) && <CardLink id={r.id} no={launchNo(r)} />}
                   </td>
                   <td><span className="type-tag" title={r.campaign_type ?? ''}>{r.campaign_type ?? '—'}</span></td>
                   <td className="nowrap">{fmtDate(r.start_date, true)}</td>
@@ -868,10 +867,9 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
           return (
             <li key={r.id} className={'lcard card ' + rowCls(r)} onClick={e => openRow(r, e.currentTarget)} onKeyDown={rowKey(r)} tabIndex={0} aria-haspopup="dialog">
               <div className="lcard-top">
-                <span className="muted small">
-                  {hasCard(r)
-                    ? <a className="no-link" href={cardHref(r.id)} onClick={e => e.stopPropagation()}>№{launchNo(r)}</a>
-                    : <>№{launchNo(r)}</>} · {r.campaign_type}
+                <span className="muted small lcard-no">
+                  <span>№{launchNo(r)} · {r.campaign_type}</span>
+                  {hasCard(r) && <CardLink id={r.id} no={launchNo(r)} />}
                 </span>
                 <span onClick={e => e.stopPropagation()}>
                   <StatusPill status={r.status} disabled={!canEdit} onClick={() => quick(r, { status: r.status === 'в показе' ? 'стоп' : 'в показе' })} />
@@ -1019,4 +1017,13 @@ type Facet = 'type' | 'city' | 'month' | 'startMonth' | 'etime'
 
 function uniq(arr: (string | null)[]) {
   return [...new Set(arr.filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'uk'))
+}
+
+/** Окрема кнопка переходу в картку події біля номера запуску; клік не відкриває редактор рядка */
+function CardLink({ id, no }: { id: number; no: string | number }) {
+  return (
+    <a className="card-link" href={cardHref(id)} onClick={e => e.stopPropagation()} aria-label={`Відкрити картку події, запуск №${no}`} title="Відкрити картку події">
+      Картка<Icon name="arrowRight" size={12} />
+    </a>
+  )
 }
