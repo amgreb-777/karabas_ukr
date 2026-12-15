@@ -304,7 +304,7 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
         </div>
 
         <footer className="drawer-foot">
-          {canEdit && onDelete && <button type="button" className="btn ghost danger" onClick={del} disabled={busy}><Icon name="trash" /><span className="hide-sm">Видалити</span></button>}
+          {canEdit && onDelete && <button type="button" className="btn ghost danger" onClick={del} disabled={busy} aria-label="Видалити запуск"><Icon name="trash" /><span className="hide-sm">Видалити</span></button>}
           {canEdit && onDuplicate && <button type="button" className="btn ghost" onClick={onDuplicate} disabled={busy} title="Створити копію для іншого міста/дати"><Icon name="duplicate" /><span className="hide-sm">Дублювати</span></button>}
           <span className="spacer" />
           <button type="button" className="btn" onClick={onClose}>{canEdit ? 'Скасувати' : 'Закрити'}</button>

@@ -139,7 +139,7 @@ export default function Activity({ myId, user, onUserChange, onOpenLaunch }: Pro
           <h1>Журнал дій</h1>
           <p className="muted">Хто й що робив у робочому просторі. Журнал бачить лише власник, записи не можна змінити чи видалити.</p>
         </div>
-        <button className="btn" onClick={() => setTick(t => t + 1)} disabled={loading}>
+        <button className="btn" onClick={() => setTick(t => t + 1)} disabled={loading} aria-label="Оновити">
           <Icon name="refresh" className={loading ? 'spin' : undefined} /><span className="hide-sm">Оновити</span>
         </button>
       </div>

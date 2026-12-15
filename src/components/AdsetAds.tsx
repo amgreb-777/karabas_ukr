@@ -251,7 +251,7 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
             </button>
           )}
           {hasAdset && (
-            <button className="btn" onClick={onRefresh} disabled={syncing}>
+            <button className="btn" onClick={onRefresh} disabled={syncing} aria-label="Оновити оголошення з Meta">
               <Icon name="refresh" className={syncing ? 'spin' : undefined} /><span className="hide-sm">Оновити</span>
             </button>
           )}
