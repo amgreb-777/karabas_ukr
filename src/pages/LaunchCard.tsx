@@ -74,6 +74,7 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
       : d.ticketsDelta == null ? `перший знімок, всього ${fmtNum(d.tickets)} шт`
       : [d.deltaDays > 1 ? `за ${days(d.deltaDays)}` : null, d.ticketsDelta < 0 ? `коригування −${fmtNum(-d.ticketsDelta)} шт (проданих стало менше)` : null, `всього ${fmtNum(d.tickets)} шт`].filter(Boolean).join(' · ')),
     format: (n: number) => `${fmtNum(n)} шт`,
+    short: (n: number) => fmtNum(n),
   }), [rows])
   const lastSnap = [...rows].reverse().find(d => d.tickets != null)
   const byEvent = useMemo(() => salesByEvent(allLaunches ?? (launch ? [launch] : [])), [allLaunches, launch])
@@ -276,6 +277,8 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
           ariaLabel="Витрати Meta і продані квитки по днях"
           emptyText={card.syncing || !card.loaded ? 'Завантаження…' : 'Показів ще не було'}
           secondary={ticketsSeries}
+          labels="all"
+          labelFormat={n => (n >= 100 ? fmtMoney(Math.round(n)) : fmtMoneyCents(n))}
         />
         {card.snapshots.length > 0 && card.snapshots.length < 2 && (
           <p className="muted small lc-note">Продажі по днях рахуються як різниця між щоденними знімками звіту (щодня о 9:00). Перший знімок — {fmtDate(card.snapshots[0].day)}, приріст з’явиться з наступного.</p>
