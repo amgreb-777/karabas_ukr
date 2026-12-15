@@ -483,8 +483,8 @@ th.num .th-btn { justify-content: flex-end; }
 .grid-table tbody tr.is-past td > * { opacity: .72; }
 .grid-table tbody tr.is-past:hover td { background: color-mix(in srgb, var(--text) 11%, var(--surface)); }
 .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.c-no { width: 76px; }
-.c-no .no-num { display: block; font-weight: 650; color: var(--text-2); }
+.c-no { width: 84px; white-space: nowrap; }
+.c-no .no-num { font-weight: 650; color: var(--text-2); }
 .c-check { text-align: center; width: 64px; }
 .c-event { max-width: 340px; }
 .c-event { display: flex; align-items: center; gap: 6px; }
@@ -852,17 +852,18 @@ button.act-text { color: var(--text-2); }
 }
 
 /* ── Картка запуску ─────────────────────────────────────────── */
-/* Кнопка «Картка →» біля номера запуску: перехід у картку події */
+/* Номер запуску як кнопка переходу в картку події: «1769 ›» у рамці */
 a.card-link {
-  display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; min-height: 24px; padding: 0 8px;
-  border-radius: 99px; border: 1px solid color-mix(in srgb, var(--accent-text) 35%, transparent);
-  background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 600; line-height: 1;
-  text-decoration: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 5px 0 8px;
+  border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent-text) 45%, transparent);
+  background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 650; line-height: 1;
+  text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 a.card-link:hover { border-color: var(--accent-text); }
+a.card-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 a.card-link .icon { flex: none; }
-.lcard-no { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lcard-no a.card-link { margin-top: 0; }
+.lcard-no { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lcard-no a.card-link { height: 28px; font-size: 12px; }
 .lcard-page { max-width: 1180px; margin: 0 auto; width: 100%; }
 .lcard-page h1 { margin: 2px 0 6px; font-size: 28px; letter-spacing: -0.02em; line-height: 1.2; }
 .lcard-page h2 { margin: 0; font-size: 17px; }
