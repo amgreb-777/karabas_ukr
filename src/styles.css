@@ -479,7 +479,8 @@ th.num .th-btn { justify-content: flex-end; }
 .grid-table tbody tr.is-past td > * { opacity: .72; }
 .grid-table tbody tr.is-past:hover td { background: color-mix(in srgb, var(--text) 11%, var(--surface)); }
 .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.c-no { width: 56px; }
+.c-no { width: 76px; }
+.c-no .no-num { display: block; font-weight: 650; color: var(--text-2); }
 .c-check { text-align: center; width: 64px; }
 .c-event { max-width: 340px; }
 .c-event { display: flex; align-items: center; gap: 6px; }
@@ -847,8 +848,17 @@ button.act-text { color: var(--text-2); }
 }
 
 /* ── Картка запуску ─────────────────────────────────────────── */
-a.no-link { color: var(--accent-text); font-weight: 650; text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--accent-text) 50%, transparent); }
-a.no-link:hover { border-bottom-style: solid; }
+/* Кнопка «Картка →» біля номера запуску: перехід у картку події */
+a.card-link {
+  display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; min-height: 24px; padding: 0 8px;
+  border-radius: 99px; border: 1px solid color-mix(in srgb, var(--accent-text) 35%, transparent);
+  background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 600; line-height: 1;
+  text-decoration: none; white-space: nowrap;
+}
+a.card-link:hover { border-color: var(--accent-text); }
+a.card-link .icon { flex: none; }
+.lcard-no { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lcard-no a.card-link { margin-top: 0; }
 .lcard-page { max-width: 1180px; margin: 0 auto; width: 100%; }
 .lcard-page h1 { margin: 2px 0 6px; font-size: 28px; letter-spacing: -0.02em; line-height: 1.2; }
 .lcard-page h2 { margin: 0; font-size: 17px; }
