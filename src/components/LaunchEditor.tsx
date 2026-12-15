@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Launch, LaunchDraft, LaunchReport } from '../types'
 import { adsManagerUrl, campaignName, daysUntil, eventTimeSource, fmtDate, launchNo, TEATR_SOURCE, todayISO } from '../lib/format'
 import { Icon } from './Icon'
@@ -77,15 +77,33 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
   const pay = usePayments()
 
   useEffect(() => setF(initial), [initial])
+  const drawer = useRef<HTMLFormElement>(null)
+  const dirtyRef = useRef(false)
+  /** Закрити; незбережені зміни — лише після підтвердження (і мишею, і клавішею Escape) */
+  const tryClose = () => (!dirtyRef.current || confirm('Закрити без збереження?')) && onClose()
+  const tryCloseRef = useRef(tryClose)
+  tryCloseRef.current = tryClose
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { tryCloseRef.current(); return }
+      // Tab не виходить за межі редактора, поки він відкритий
+      if (e.key !== 'Tab' || !drawer.current) return
+      const items = [...drawer.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null)
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1]
+      const inside = drawer.current.contains(document.activeElement)
+      if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus() }
+    }
     document.addEventListener('keydown', onKey)
     document.body.classList.add('no-scroll')
+    drawer.current?.focus({ preventScroll: true })
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.classList.remove('no-scroll')
     }
-  }, [onClose])
+  }, [])
 
   const set = <K extends keyof LaunchDraft>(k: K, v: LaunchDraft[K]) => setF(p => ({ ...p, [k]: v }))
   const txt = (k: keyof LaunchDraft) => ({
@@ -114,6 +132,7 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
   const dleft = daysUntil(f.event_date ?? null)
   const amUrl = adsManagerUrl(f)
   const dirty = JSON.stringify(f) !== JSON.stringify(initial)
+  dirtyRef.current = dirty
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -147,14 +166,14 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
   }
 
   return (
-    <div className="drawer-backdrop" onMouseDown={e => e.target === e.currentTarget && (!dirty || confirm('Закрити без збереження?')) && onClose()}>
-      <form className="drawer" onSubmit={save} aria-label="Запуск">
+    <div className="drawer-backdrop" onMouseDown={e => e.target === e.currentTarget && tryClose()}>
+      <form className="drawer" onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="launch-editor-title" tabIndex={-1} ref={drawer}>
         <header className="drawer-head">
           <div>
             <span className="muted small">{launch ? `Запуск №${launchNo(launch)}${launch.source === TEATR_SOURCE ? ' · teatr.org' : ''}` : 'Новий запуск'}{launch && ` · оновлено ${fmtDate(launch.updated_at.slice(0, 10))}`}</span>
-            <h2>{f.event_name || 'Без назви'}</h2>
+            <h2 id="launch-editor-title">{f.event_name || 'Без назви'}</h2>
           </div>
-          <button type="button" className="btn ghost icon-only" onClick={onClose} aria-label="Закрити"><Icon name="close" /></button>
+          <button type="button" className="btn ghost icon-only" onClick={tryClose} aria-label="Закрити"><Icon name="close" /></button>
         </header>
 
         <div className="drawer-body">

@@ -467,6 +467,10 @@ th.num .th-btn { justify-content: flex-end; }
 .grid-table td { padding: 8px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .grid-table tbody tr { cursor: pointer; }
 .grid-table tbody tr:hover td { background: var(--surface-2); }
+/* Рядок запуску відкривається з клавіатури (Tab → Enter): рамка фокуса всередині рядка, щоб її не обрізала таблиця */
+.grid-table tbody tr:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+.grid-table tbody tr:focus-visible td { background: var(--surface-2); }
+.drawer:focus { outline: none; }
 .grid-table tbody tr.is-active td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 /* Подія сьогодні — жовтий відтінок; подія минула — затемнений рядок */
 .grid-table tbody tr.is-today td { background: color-mix(in srgb, var(--warning-bg) 50%, var(--surface)); }
