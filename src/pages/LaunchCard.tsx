@@ -264,7 +264,7 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
             </p>
           </div>
           {l.adset_id && (
-            <button className="btn" onClick={card.refreshStats} disabled={card.syncing}>
+            <button className="btn" onClick={card.refreshStats} disabled={card.syncing} aria-label="Оновити з Meta">
               <Icon name="refresh" className={card.syncing ? 'spin' : undefined} /><span className="hide-sm">Оновити з Meta</span>
             </button>
           )}
