@@ -128,11 +128,32 @@ function mergeReports(parts: { n: number; rows: SaleRow[]; listed: string[] }[])
   return out
 }
 
-// Латинські i/I з таблиць («Макарiв») → кириличні, апострофи й лапки геть, «Первомайск» = «Первомайськ»
-const norm = (s: string) => s.toLowerCase().replace(/i/g, 'і').replace(/[ʼ'’`"«»]/g, '').replace(/ё/g, 'е')
-const cityKey = (c: string | null) => norm((c ?? '').split(',')[0].split('(')[0]).replace(/ь/g, '').replace(/[^a-zа-яіїєґ0-9]/g, '')
+// Латинські літери з наголосами → без них («Zürich» = «Zurich», «Genève» = «Geneve»; й/ї не чіпаємо),
+// латинські i/I з таблиць («Макарiв») → кириличні, апострофи й лапки геть, «Первомайск» = «Первомайськ»
+const LATIN_EXTRA: Record<string, string> = { ø: 'o', ß: 'ss', ł: 'l', æ: 'ae', œ: 'oe', đ: 'd' }
+const plainLatin = (s: string) => s.toLowerCase().normalize('NFD').replace(/([a-z])[\u0300-\u036f]+/g, '$1').normalize('NFC')
+  .replace(/[øßłæœđ]/g, ch => LATIN_EXTRA[ch])
+const norm = (s: string) => plainLatin(s).replace(/i/g, 'і').replace(/[ʼ'’`"«»]/g, '').replace(/ё/g, 'е')
+const cityBase = (c: string | null) => norm((c ?? '').split(',')[0].split('(')[0]).replace(/ь/g, '').replace(/[^a-zа-яіїєґ0-9]/g, '')
+// Одне місто різними мовами / написаннями (у звіті — місцевою мовою, у таблиці — як записали)
+const CITY_NAMES = [
+  ['Wien', 'Vienna', 'Wienna', 'Відень', 'Вена'], ['Milano', 'Milan', 'Мілан', 'Милан'], ['København', 'Copenhagen', 'Копенгаген'],
+  ['Frankfurt', 'Frankfurt am Main', 'Франкфурт', 'Франкфурт-на-Майні'], ['Zürich', 'Zurich', 'Цюрих', 'Цюріх'],
+  ['Genève', 'Geneva', 'Genf', 'Женева'], ['München', 'Munich', 'Мюнхен'], ['Köln', 'Cologne', 'Кельн'], ['Praha', 'Prague', 'Прага'],
+  ['Warszawa', 'Warsaw', 'Варшава'], ['Kraków', 'Krakow', 'Cracow', 'Краків'], ['Gdańsk', 'Gdansk', 'Гданськ'],
+  ['Düsseldorf', 'Dusseldorf', 'Дюссельдорф'], ['Roma', 'Rome', 'Рим'], ['Napoli', 'Naples', 'Неаполь'], ['Torino', 'Turin', 'Турин'],
+  ['Firenze', 'Florence', 'Флоренція'], ['Bruxelles', 'Brussels', 'Брюссель'], ['Lisboa', 'Lisbon', 'Лісабон'], ['Den Haag', 'The Hague', 'Гаага'],
+  ['Wrocław', 'Wroclaw', 'Вроцлав'], ['Poznań', 'Poznan', 'Познань'], ['Łódź', 'Lodz', 'Лодзь'], ['Vilnius', 'Вільнюс'], ['Rīga', 'Riga', 'Рига'],
+]
+const CITY_ALIAS = new Map(CITY_NAMES.flatMap(names => names.map(n => [cityBase(n), cityBase(names[0])] as const)))
+const cityKey = (c: string | null) => { const k = cityBase(c); return CITY_ALIAS.get(k) ?? k }
 const STOP = new Set(['біля', 'поблизу', 'про', 'для', 'від', 'та', 'and', 'the'])
-const tokens = (s: string) => new Set(norm(s).replace(/[^a-zа-яіїєґ0-9]+/g, ' ').split(' ').filter(t => t.length >= 3 && !STOP.has(t)).map(t => t.slice(0, 6)))
+// Місяць і рік у назві запуску («Вистава «Вій» лютий 2027») — не частина назви події
+const MONTHS = /^(січень|січня|лютий|лютого|березень|березня|квітень|квітня|травень|травня|червень|червня|липень|липня|серпень|серпня|вересень|вересня|жовтень|жовтня|листопад|листопада|грудень|грудня)$/
+const tokens = (s: string) => new Set(norm(s).replace(/[^a-zа-яіїєґ0-9]+/g, ' ').split(' ')
+  .filter(t => t.length >= 3 && !STOP.has(t) && !MONTHS.test(t) && !/^(19|20)\d\d$/.test(t)).map(t => t.slice(0, 6)))
+/** Те саме слово з іншим закінченням («crowe» / «crowe`s» → «crowes»). */
+const sameWord = (t: string, b: Set<string>) => b.has(t) || (t.length >= 4 && [...b].some(x => x.length >= 4 && (x.startsWith(t) || t.startsWith(x))))
 /** Схожість назв: спільні слова / слова коротшої назви («Конотопська відьма» ⊂ «Конотопська відьма. Гастролі театру…»)
  *  і окремо — частка слів назви запуску (строгіша, для перенесених подій). */
 function score(name: string, r: SaleRow): { s: number; own: number } {
@@ -141,7 +162,7 @@ function score(name: string, r: SaleRow): { s: number; own: number } {
   for (const t of tokens(r.session.replace(/\(\d\d\.\d\d\.\d{4}.*$/, ''))) b.add(t)
   if (!a.size || !b.size) return { s: 0, own: 0 }
   let hit = 0
-  for (const t of a) if (b.has(t)) hit++
+  for (const t of a) if (sameWord(t, b)) hit++
   return { s: hit / Math.min(a.size, tokens(r.title).size || b.size), own: hit / a.size }
 }
 /** Сьогодні й поточна година в Києві. */
