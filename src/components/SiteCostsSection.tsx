@@ -4,7 +4,11 @@ import { supabase } from '../supabase'
 import { Icon } from './Icon'
 
 /** Суми абонплат — повні рахунки сервісу в USD за місяць; share — частка цього сайту в спільних витратах. */
-type Config = { share: number; claude_sub: number; supabase: number; vercel: number; start: string }
+type Config = {
+  share: number; claude_sub: number; supabase: number; vercel: number; start: string
+  /** Claude API, внесене вручну (індивідуальний акаунт Anthropic без Admin API): «YYYY-MM» → повна сума в USD */
+  claude_api_manual?: Record<string, number>
+}
 type Status = { synced_at: string; claude: { state: 'ok' | 'no_key' | 'error'; error?: string; months?: number } }
 type Tokens = { uncached: number; cache_write: number; cache_read: number; output: number; total: number; requests: number }
 type Row = { month: string; service: Service; amount_usd: number; tokens: Tokens | null; source: string; synced_at: string }
@@ -35,6 +39,8 @@ const monthName = (m: string) => {
   const s = new Date(m + 'T00:00:00Z').toLocaleDateString('uk-UA', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   return s.charAt(0).toUpperCase() + s.slice(1).replace(' р.', '')
 }
+const curMonth = () => new Date().toISOString().slice(0, 7)
+const manualOf = (c: Config | null, m: string) => c?.claude_api_manual?.[m]
 const num = (s: string) => {
   const v = Number(s.trim().replace(',', '.').replace(/\s/g, ''))
   return Number.isFinite(v) ? v : NaN
@@ -80,6 +86,8 @@ export default function SiteCostsSection() {
       supabase: String(conf.supabase),
       vercel: String(conf.vercel),
       start: conf.start,
+      api_month: curMonth(),
+      api_amount: manualOf(conf, curMonth()) != null ? String(manualOf(conf, curMonth())) : '',
     })
   }, [])
   useEffect(() => { load().catch(e => setErr((e as Error).message)) }, [load])
@@ -119,6 +127,26 @@ export default function SiteCostsSection() {
     setOk(`Збережено. Суми абонплат діють з поточного місяця; минулі місяці не змінюються.${st.claude.state === 'error' ? ` Claude API: ${st.claude.error}` : ''}`)
   })
 
+  const saveManual = () => run('manual', async () => {
+    if (!cfg) return
+    const month = form.api_month ?? ''
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Claude API: виберіть місяць')
+    if (month > curMonth()) throw new Error('Claude API: місяць ще не настав')
+    const raw = (form.api_amount ?? '').trim()
+    const manual = { ...(cfg.claude_api_manual ?? {}) }
+    if (raw === '') delete manual[month]
+    else {
+      const v = num(raw)
+      if (!(v >= 0)) throw new Error('Claude API: вкажіть суму в $, напр. 12.40')
+      manual[month] = Math.round(v * 100) / 100
+    }
+    const next: Config = { ...cfg, claude_api_manual: manual }
+    const { error } = await supabase.from('workspace_config').upsert({ key: 'site_costs', value: next, updated_at: new Date().toISOString() })
+    if (error) throw new Error(error.message)
+    setCfg(next)
+    setOk(raw === '' ? `Claude API за ${monthName(month + '-01').toLowerCase()} прибрано.` : `Claude API за ${monthName(month + '-01').toLowerCase()} збережено: ${fmtUsd(manual[month])}.`)
+  })
+
   const months = useMemo(() => {
     const map = new Map<string, Partial<Record<Service, Row>>>()
     for (const r of rows ?? []) {
@@ -126,8 +154,15 @@ export default function SiteCostsSection() {
       m[r.service] = r
       map.set(r.month, m)
     }
+    // Ручні суми Claude API — там, де немає даних з Anthropic
+    for (const [ym, amount] of Object.entries(cfg?.claude_api_manual ?? {})) {
+      const month = ym + '-01'
+      const m = map.get(month) ?? {}
+      if (!m.claude_api) m.claude_api = { month, service: 'claude_api', amount_usd: amount, tokens: null, source: 'manual', synced_at: '' }
+      map.set(month, m)
+    }
     return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  }, [rows])
+  }, [rows, cfg])
 
   const share = cfg?.share ?? DEFAULT.share
   const totals = useMemo(() => {
@@ -145,13 +180,15 @@ export default function SiteCostsSection() {
     form.share !== String(Math.round(cfg.share * 1000) / 10) || form.start !== cfg.start ||
     SUB_FIELDS.some(f => form[f.key] !== String(cfg[f.key]))
   )
+  const savedManual = manualOf(cfg, form.api_month ?? '')
+  const manualDirty = !!cfg && (form.api_amount ?? '').trim() !== (savedManual != null ? String(savedManual) : '')
 
   return (
     <section className="card set-section">
       <div className="set-head">
         <h3>Витрати на роботу сайту</h3>
         <p className="muted small">
-          Скільки коштує робота цього сайту по місяцях: токени й вартість Claude API (автоматично з Anthropic), абонплати Claude, Supabase і Vercel.
+          Скільки коштує робота цього сайту по місяцях: Claude API (вручну або автоматично з Anthropic), абонплати Claude, Supabase і Vercel.
           Спільні для обох сайтів витрати діляться за часткою цього сайту. Усі суми — у доларах.
         </p>
       </div>
@@ -162,8 +199,8 @@ export default function SiteCostsSection() {
           <strong>Токени Claude API: {claudeState === 'ok' ? 'підключено' : claudeState === 'error' ? 'помилка' : 'не підключено'}</strong>
           {claudeState === 'no_key' && (
             <p className="muted small">
-              Щоб токени й суми підтягувались самі, створіть Admin API key («sk-ant-admin…») у Claude Console → Settings → Admin keys і додайте його в Supabase → Edge Functions → Secrets
-              під назвою <code>ANTHROPIC_ADMIN_KEY</code>. Ключ ніде не показується і в чат не надсилається. Підписка claude.ai (Pro / Max) — це абонплата, її токени через API не видно.
+              Індивідуальний акаунт Anthropic не віддає токени через API, тому суму Claude API за місяць вносьте вручну нижче — її видно в Claude Console → Usage / Cost.
+              Якщо акаунт стане організацією, додайте Admin API key («sk-ant-admin…») у Supabase → Edge Functions → Secrets під назвою <code>ANTHROPIC_ADMIN_KEY</code> — тоді токени й суми підтягуватимуться самі.
             </p>
           )}
           {claudeState === 'error' && <p className="muted small">{status?.claude.error}</p>}
@@ -197,11 +234,35 @@ export default function SiteCostsSection() {
         </div>
       </div>
 
+      {claudeState !== 'ok' && (
+        <div className="sc-form sc-manual">
+          <div className="sc-manual-head">
+            <strong>Claude API вручну</strong>
+            <span className="muted small">Повна сума за місяць з Claude Console → Usage / Cost; частку сайту застосуємо самі. Порожнє поле — прибрати суму.</span>
+          </div>
+          <label className="set-field">
+            <span className="muted small">Місяць</span>
+            <input type="month" max={curMonth()} value={form.api_month ?? ''} disabled={!!busy} onChange={e => {
+              const m = e.target.value
+              const v = manualOf(cfg, m)
+              setForm({ ...form, api_month: m, api_amount: v != null ? String(v) : '' })
+            }} />
+          </label>
+          <label className="set-field">
+            <span className="muted small">Claude API за місяць, $</span>
+            <input inputMode="decimal" placeholder="напр. 12.40" value={form.api_amount ?? ''} disabled={!!busy} onChange={e => setForm({ ...form, api_amount: e.target.value })} />
+          </label>
+          <div className="sc-save">
+            <button className="btn primary small" disabled={!!busy || !manualDirty} onClick={saveManual}>{busy === 'manual' ? 'Збереження…' : 'Внести'}</button>
+          </div>
+        </div>
+      )}
+
       {err && <div className="notice err">{err}</div>}
       {ok && <div className="notice ok">{ok}</div>}
 
       {rows === null ? <p className="muted small">Завантаження…</p> : months.length === 0 ? (
-        <p className="muted small">Ще немає даних. Натисніть «Оновити» — абонплати з’являться одразу, токени Claude API — після підключення ключа.</p>
+        <p className="muted small">Ще немає даних. Натисніть «Оновити» — абонплати з’являться одразу; суму Claude API внесіть вручну вище.</p>
       ) : (
         <div className="sc-wrap">
           <table className="sc-table">
@@ -226,7 +287,7 @@ export default function SiteCostsSection() {
                     {SERVICES.map(s => {
                       const r = m[s.key]
                       return (
-                        <td key={s.key} className="num" title={r ? `Усього ${fmtUsd(r.amount_usd)}, частка сайту ${Math.round(share * 100)} %` : undefined}>
+                        <td key={s.key} className="num" title={r ? `Усього ${fmtUsd(r.amount_usd)}, частка сайту ${Math.round(share * 100)} %${r.source === 'manual' ? ' · внесено вручну' : ''}` : undefined}>
                           {r ? fmtUsd(r.amount_usd * share) : <span className="muted">—</span>}
                         </td>
                       )
