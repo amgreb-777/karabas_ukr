@@ -15,7 +15,8 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
-type Config = { share: number; claude_sub: number; supabase: number; vercel: number; start: string }
+// subs_from — «YYYY-MM», з якого рахуються абонплати (якщо облік Claude API починається раніше); за замовчуванням = start
+type Config = { share: number; claude_sub: number; supabase: number; vercel: number; start: string; subs_from?: string }
 const DEFAULT: Config = { share: 0.5, claude_sub: 0, supabase: 25, vercel: 0, start: '2026-12' }
 const SUBS = ['claude_sub', 'supabase', 'vercel'] as const
 
@@ -134,8 +135,10 @@ Deno.serve(async req => {
   const have = new Set((existing ?? []).map(r => `${r.month}|${r.service}`))
   const subRows: Record<string, unknown>[] = []
   const dropCurrent: string[] = []
+  const subsFrom = /^\d{4}-\d{2}$/.test(cfg.subs_from ?? '') ? cfg.subs_from! : cfg.start
   for (const m of months) {
     const isCurrent = m.getTime() === current.getTime()
+    if (!isCurrent && iso(m).slice(0, 7) < subsFrom) continue
     for (const s of SUBS) {
       const amount = Math.max(0, Number(cfg[s]) || 0)
       if (!isCurrent && have.has(`${iso(m)}|${s}`)) continue
