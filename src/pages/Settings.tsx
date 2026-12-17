@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../supabase'
 import { Icon } from '../components/Icon'
-import SiteCostsSection from '../components/SiteCostsSection'
 import { reloadAdAccounts, useAdAccounts, type AdAccount } from '../lib/accounts'
 import { savePayments, usePayments } from '../lib/payments'
 import { CURRENCY_NAME } from '../lib/money'
@@ -50,14 +49,13 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <h1>Налаштування</h1>
-          <p className="muted">Звідки робочий простір бере дані: рекламні кабінети Meta, звіти продажів Karabas і робочі Google-таблиці, а також витрати на роботу сайту. Змінювати може лише власник.</p>
+          <p className="muted">Звідки робочий простір бере дані: рекламні кабінети Meta, звіти продажів Karabas і робочі Google-таблиці. Змінювати може лише власник.</p>
         </div>
       </div>
       <AccountsSection />
       <ReportsSection />
       <SheetsSection />
       <PaymentsSection />
-      <SiteCostsSection />
     </div>
   )
 }
