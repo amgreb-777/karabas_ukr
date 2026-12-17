@@ -167,14 +167,17 @@ export default function SiteCostsSection() {
   const share = cfg?.share ?? DEFAULT.share
   const totals = useMemo(() => {
     const t: Record<Service, number> = { claude_api: 0, claude_sub: 0, supabase: 0, vercel: 0 }
-    let tokens = 0
+    let tokens = 0, hasTokens = false
     for (const [, m] of months) {
       for (const s of SERVICES) t[s.key] += (m[s.key]?.amount_usd ?? 0) * share
       tokens += m.claude_api?.tokens?.total ?? 0
+      if (m.claude_api?.tokens) hasTokens = true
     }
-    return { ...t, all: Object.values(t).reduce((a, b) => a + b, 0), tokens }
+    return { ...t, all: Object.values(t).reduce((a, b) => a + b, 0), tokens, hasTokens }
   }, [months, share])
 
+  // Поки дані не завантажились, стан Claude невідомий: не показувати ні «не підключено», ні ручне внесення
+  const loaded = rows !== null
   const claudeState = status?.claude.state ?? 'no_key'
   const dirty = !!cfg && (
     form.share !== String(Math.round(cfg.share * 1000) / 10) || form.start !== cfg.start ||
@@ -194,16 +197,16 @@ export default function SiteCostsSection() {
       </div>
 
       <div className="sc-status">
-        <span className={'sc-dot ' + (claudeState === 'ok' ? 'good' : claudeState === 'error' ? 'bad' : 'off')} aria-hidden />
+        <span className={'sc-dot ' + (!loaded ? 'off' : claudeState === 'ok' ? 'good' : claudeState === 'error' ? 'bad' : 'off')} aria-hidden />
         <div>
-          <strong>Токени Claude API: {claudeState === 'ok' ? 'підключено' : claudeState === 'error' ? 'помилка' : 'не підключено'}</strong>
-          {claudeState === 'no_key' && (
+          <strong>Токени Claude API: {!loaded ? 'перевірка…' : claudeState === 'ok' ? 'підключено' : claudeState === 'error' ? 'помилка' : 'не підключено'}</strong>
+          {loaded && claudeState === 'no_key' && (
             <p className="muted small">
               Індивідуальний акаунт Anthropic не віддає токени через API, тому суму Claude API за місяць вносьте вручну нижче — її видно в Claude Console → Usage / Cost.
               Якщо акаунт стане організацією, додайте Admin API key («sk-ant-admin…») у Supabase → Edge Functions → Secrets під назвою <code>ANTHROPIC_ADMIN_KEY</code> — тоді токени й суми підтягуватимуться самі.
             </p>
           )}
-          {claudeState === 'error' && <p className="muted small">{status?.claude.error}</p>}
+          {loaded && claudeState === 'error' && <p className="muted small">{status?.claude.error}</p>}
           {status?.synced_at && (
             <p className="muted small">Оновлено {new Date(status.synced_at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · далі щодня о 9:11</p>
           )}
@@ -234,7 +237,7 @@ export default function SiteCostsSection() {
         </div>
       </div>
 
-      {claudeState !== 'ok' && (
+      {loaded && claudeState !== 'ok' && (
         <div className="sc-form sc-manual">
           <div className="sc-manual-head">
             <strong>Claude API вручну</strong>
@@ -282,7 +285,9 @@ export default function SiteCostsSection() {
                   <tr key={month}>
                     <td>{monthName(month)}</td>
                     <td className="num" title={t ? `без кешу ${t.uncached.toLocaleString('uk-UA')} · запис у кеш ${t.cache_write.toLocaleString('uk-UA')} · з кешу ${t.cache_read.toLocaleString('uk-UA')} · вихід ${t.output.toLocaleString('uk-UA')} · запитів ${t.requests.toLocaleString('uk-UA')}` : undefined}>
-                      {t ? <>{fmtTok(t.total)}<span className="muted small sc-sub">вхід {fmtTok(t.uncached + t.cache_write + t.cache_read)} · вихід {fmtTok(t.output)}</span></> : <span className="muted">—</span>}
+                      {t && t.total > 0
+                        ? <>{fmtTok(t.total)}<span className="muted small sc-sub">вхід {fmtTok(t.uncached + t.cache_write + t.cache_read)} · вихід {fmtTok(t.output)}</span></>
+                        : t ? '0' : <span className="muted">—</span>}
                     </td>
                     {SERVICES.map(s => {
                       const r = m[s.key]
@@ -300,7 +305,7 @@ export default function SiteCostsSection() {
             <tfoot>
               <tr>
                 <th>Разом</th>
-                <th className="num">{totals.tokens ? fmtTok(totals.tokens) : '—'}</th>
+                <th className="num">{totals.hasTokens ? fmtTok(totals.tokens) : '—'}</th>
                 {SERVICES.map(s => <th key={s.key} className="num">{fmtUsd(totals[s.key])}</th>)}
                 <th className="num">{fmtUsd(totals.all)}</th>
               </tr>
