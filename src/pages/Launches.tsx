@@ -460,7 +460,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   }
 
   /** Оплата: статус + сума; підказка — рахунок і дати. */
-  const payCell = (r: Launch) => {
+  const payCell = (r: Launch, inTable = false) => {
     const st = payState(r)
     if (st === 'none') return <span className="muted" title="Запуск ще не відбувся (немає позначки «Запуск», показів і витрат) — до оплати не рахується">—</span>
     const a = payAmount(r, payCfg)
@@ -472,10 +472,19 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       r.pay_paid_at ? `Оплачено: ${fmtDate(r.pay_paid_at)}` : null,
       !r.pay_status ? 'Статус «авто»: запуск відбувся, оплату ще не позначено' : null,
     ].filter(Boolean).join('\n')
+    const day = st === 'paid' && r.pay_paid_at ? fmtDate(r.pay_paid_at, true) : st === 'invoiced' && r.pay_invoiced_at ? fmtDate(r.pay_invoiced_at, true) : ''
+    const sum = st !== 'free' ? (a ? fmtPay(a, payCfg) : 'без ставки') : ''
+    // У таблиці дата переходить у другий рядок до суми — колонка вужча
+    if (inTable) return (
+      <span className={'pay-st ' + st} title={tip}>
+        <span className="pay-pill">{PAY_SHORT[st]}</span>
+        {(day || sum) && <small>{[day, sum].filter(Boolean).join(' · ')}</small>}
+      </span>
+    )
     return (
       <span className={'pay-st ' + st} title={tip}>
-        <span className="pay-pill">{PAY_SHORT[st]}{st === 'paid' && r.pay_paid_at ? ` ${fmtDate(r.pay_paid_at, true)}` : st === 'invoiced' && r.pay_invoiced_at ? ` ${fmtDate(r.pay_invoiced_at, true)}` : ''}</span>
-        {st !== 'free' && <small>{a ? fmtPay(a, payCfg) : 'без ставки'}</small>}
+        <span className="pay-pill">{PAY_SHORT[st]}{day ? ` ${day}` : ''}</span>
+        {sum && <small>{sum}</small>}
       </span>
     )
   }
@@ -789,21 +798,22 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
                   час<span className="sort-ind">{sort.key === 'event_time' ? (sort.dir === 1 ? '▲' : '▼') : ''}</span>
                 </button>
               </th>
-              <Th k="event_name">Назва події</Th>
+              <Th k="event_name" className="th-event">Назва події</Th>
               <Th k="city">Місто</Th>
               <Th k="status" tip="Робочий статус запуску в таблиці: в показі чи стоп">Статус</Th>
               <Th k="meta_status" className="c-meta" tip="Стан групи оголошень у кабінеті Meta (навчання, активна, вимкнена…)">Meta</Th>
               <Th k="first_impression_date" className="th-wrap" tip="Перший день, коли реклама реально показувалась">Перший показ</Th>
               <Th k="show_end" className="th-wrap" tip={"Останній день показів; для активних груп — планове завершення з Meta («план»).\nСмужка — скільки минуло з періоду показів"}>Кінець показів</Th>
-              <Th k="daily_budget" className="num" tip={`Добовий бюджет групи, ${curLabel()}`}>Добовий</Th>
-              <Th k="total_budget" className="num" tip={`Загальний бюджет на весь період, ${curLabel()}`}>Загальний</Th>
-              <Th k="spent_usd" className="num" tip={`Фактичні витрати з Meta, ${curLabel()}.\nСмужка — частка використаного бюджету (загального або добовий × дні показів); жовта — перевитрата`}>Витрати META</Th>
+              <Th k="daily_budget" className="num th-wrap" tip={`Добовий бюджет групи, ${curLabel()}`}>{'Добо\u00ADвий'}</Th>
+              <Th k="total_budget" className="num th-wrap" tip={`Загальний бюджет на весь період, ${curLabel()}`}>{'Загаль\u00ADний'}</Th>
+              <Th k="spent_usd" className="num th-wrap" tip={`Фактичні витрати з Meta, ${curLabel()}.\nСмужка — частка використаного бюджету (загального або добовий × дні показів); жовта — перевитрата`}>Витрати META</Th>
               <Th k="tickets_sold" className="num th-wrap" tip={"Продано квитків на подію за звітами Karabas — лише фактично продані.\n«+N» — ще у реалізації (не продані), у вартість квитка не входять.\nСмужка — порівняно з топ-10% продажів серед показаних рядків (повна смужка)"}>Квитків продано</Th>
-              {payCfg.enabled && <th className="c-pay" title={`Оплата за запуск: статус і сума, ${curLabel()}`}>Оплата</th>}
-              <th className="c-check">Запуск</th>
+              {/* М’які переноси (\u00AD): слово ділиться лише тоді, коли таблиці бракує ширини */}
+              <th className="c-check">{'За\u00ADпуск'}</th>
               <th className="c-check">Звіт</th>
-              <th className="c-rep" title="Посилання на групу оголошень в Ads Manager">Кабінет</th>
-              <th className="c-rep">Скачати</th>
+              <th className="c-rep" title="Посилання на групу оголошень в Ads Manager">{'Кабі\u00ADнет'}</th>
+              <th className="c-rep">{'Ска\u00ADчати'}</th>
+              {payCfg.enabled && <th className="c-pay" title={`Оплата за запуск: статус і сума, ${curLabel()}`}>Оплата</th>}
             </tr>
           </thead>
           <tbody>
@@ -816,31 +826,36 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
                   </td>
                   <td><span className="type-tag" title={r.campaign_type ?? ''}>{r.campaign_type ?? '—'}</span></td>
                   <td className="nowrap">{fmtDate(r.start_date, true)}</td>
-                  <td className="nowrap">
-                    {fmtDate(r.event_date)}
-                    {r.event_time && <span className="etime" title={`Час події ${eventTimeSource(r.event_time_source)}`}>{r.event_time}</span>}
-                    {d !== null && d >= 0 && d <= 30 && <span className={'dleft' + (d <= 3 ? ' soon' : '')}>{d === 0 ? 'сьогодні' : `${d} дн`}</span>}
-                  </td>
-                  <td className="c-event">
-                    <span className="clamp" title={r.event_name ?? ''}>{r.event_name}</span>
-                    {r.event_url && (
-                      <a href={r.event_url} target="_blank" rel="noreferrer" className="ext" onClick={e => e.stopPropagation()} title="Відкрити сторінку події" aria-label="Відкрити сторінку події">
-                        <Icon name="external" size={14} />
-                      </a>
+                  <td className="c-edate">
+                    <span className="nowrap">{fmtDate(r.event_date)}</span>
+                    {(r.event_time || (d !== null && d >= 0 && d <= 30)) && (
+                      <span className="edate-sub">
+                        {r.event_time && <span className="etime" title={`Час події ${eventTimeSource(r.event_time_source)}`}>{r.event_time}</span>}
+                        {d !== null && d >= 0 && d <= 30 && <span className={'dleft' + (d <= 3 ? ' soon' : '')}>{d === 0 ? 'сьогодні' : `${d} дн`}</span>}
+                      </span>
                     )}
                   </td>
-                  <td className="c-city">{r.city}</td>
+                  <td className="c-event">
+                    <span className="ev-in">
+                      <span className="clamp" title={r.event_name ?? ''}>{r.event_name}</span>
+                      {r.event_url && (
+                        <a href={r.event_url} target="_blank" rel="noreferrer" className="ext" onClick={e => e.stopPropagation()} title="Відкрити сторінку події" aria-label="Відкрити сторінку події">
+                          <Icon name="external" size={14} />
+                        </a>
+                      )}
+                    </span>
+                  </td>
+                  <td className="c-city"><span className="city-in" title={r.city ?? ''}>{r.city}</span></td>
                   <td onClick={e => e.stopPropagation()}>
                     <StatusPill status={r.status} disabled={!canEdit} onClick={() => quick(r, { status: r.status === 'в показе' ? 'стоп' : 'в показе' })} />
                   </td>
                   <td className="c-meta">{metaCell(r)}</td>
                   <td className="nowrap">{fmtDate(r.first_impression_date, true)}</td>
-                  <td className="nowrap">{endCell(r, true, true)}</td>
+                  <td className="c-end">{endCell(r, true, true)}</td>
                   <td className="num">{r.daily_budget != null ? fmtMoney(r.daily_budget) : r.budget_note ? <span className="muted" title={r.budget_note}>…</span> : '—'}</td>
                   <td className="num">{fmtMoney(r.total_budget)}</td>
                   <td className="num">{spentCell(r)}</td>
                   <td className="num">{ticketsCell(r)}</td>
-                  {payCfg.enabled && <td className="c-pay">{payCell(r)}</td>}
                   <td className="c-check" onClick={e => e.stopPropagation()}>
                     <input type="checkbox" checked={r.is_launched} disabled={!canEdit} onChange={e => quick(r, { is_launched: e.target.checked })} aria-label="Запуск" />
                   </td>
@@ -851,6 +866,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
                   </td>
                   <td className="c-rep">{adsLink(r)}</td>
                   <td className="c-rep">{reportBtn(r)}</td>
+                  {payCfg.enabled && <td className="c-pay">{payCell(r, true)}</td>}
                 </tr>
               )
             })}
