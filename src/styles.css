@@ -530,6 +530,15 @@ th.num .th-btn { justify-content: flex-end; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg);
   padding: 10px 16px; border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 60; font-weight: 550; max-width: calc(100vw - 32px); }
 
+/* Плашка «Вийшла нова версія» (components/UpdateBanner.tsx) */
+.update-banner { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-lg); font-weight: 550; max-width: calc(100vw - 32px); animation: fade .2s; }
+.update-banner > .icon { color: var(--accent-text); flex: none; }
+.update-banner .update-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-banner .btn { flex: none; }
+.update-banner .update-short { display: none; }
+
 /* ---------- drawer ---------- */
 .drawer-backdrop { position: fixed; inset: 0; background: rgba(10, 10, 10, .38); z-index: 50; display: flex; justify-content: flex-end; animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }
@@ -638,7 +647,10 @@ legend { font-weight: 650; font-size: 13px; text-transform: uppercase; letter-sp
   .checks label { display: inline-flex; gap: 6px; align-items: center; }
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 31;
     width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: #fff; box-shadow: var(--shadow-lg); cursor: pointer; }
-  .toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(80px + env(safe-area-inset-bottom)); justify-content: space-between; }
+  .update-banner .update-full { display: none; }
+  .update-banner .update-short { display: inline; }
+  .update-banner { left: 16px; right: 84px; transform: none; max-width: none; bottom: calc(80px + env(safe-area-inset-bottom)); }
   .drawer { width: 100%; animation: none; }
   .drawer-backdrop { align-items: flex-end; }
   .fgrid { grid-template-columns: 1fr; }
