@@ -106,6 +106,9 @@ export interface Member {
   full_name: string | null
   role: Role
   created_at: string
+  /** Обмеження доступу: роки запуску та/або номери запусків; обидва порожні — повний доступ */
+  access_years?: number[] | null
+  access_launches?: string[] | null
 }
 
 export const STATUSES = ['в показе', 'стоп'] as const

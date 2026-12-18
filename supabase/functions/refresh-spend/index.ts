@@ -279,6 +279,10 @@ function statusText(a: AdsetInfo | undefined, missing: boolean): string | null {
   return eff ? `Стоп (Статус показа: ${eff})` : null
 }
 
+/** Учасник з обмеженим доступом (лише певні роки або номери запусків); власник бачить усе. */
+const limited = (m: { role: string; access_years?: number[] | null; access_launches?: string[] | null } | null) =>
+  !!m && m.role !== 'owner' && ((m.access_years?.length ?? 0) > 0 || (m.access_launches?.length ?? 0) > 0)
+
 Deno.serve(async req => {
   const started = Date.now()
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -292,7 +296,7 @@ Deno.serve(async req => {
   // Щоденний запуск з pg_cron: перевіряємо токен і годину (cron стартує о 06:00 і 07:00 UTC — одна з них 9:00 у Києві)
   const cronToken = req.headers.get('x-cron-token')
   let caller: { id: string; email?: string } | null = null
-  let me: { role: string; email: string | null } | null = null
+  let me: { role: string; email: string | null; access_years?: number[] | null; access_launches?: string[] | null } | null = null
   if (cronToken) {
     const { data: t } = await admin.from('app_settings').select('value').eq('key', 'cron_token').maybeSingle()
     if (!t?.value || t.value !== cronToken) return json({ error: 'Невірний токен' }, 401)
@@ -303,9 +307,10 @@ Deno.serve(async req => {
     const { data: authData } = await admin.auth.getUser(jwt)
     caller = authData?.user ?? null
     if (!caller) return json({ error: 'Потрібно увійти' }, 401)
-    const { data: m } = await admin.from('workspace_members').select('role, email').eq('user_id', caller.id).maybeSingle()
+    const { data: m } = await admin.from('workspace_members').select('role, email, access_years, access_launches').eq('user_id', caller.id).maybeSingle()
     me = m
     if (me?.role !== 'owner' && me?.role !== 'editor') return json({ error: 'Оновлювати витрати можуть власник і редактори' }, 403)
+    if (limited(me)) return json({ error: 'Учасники з обмеженим доступом до запусків не можуть оновлювати дані всього простору' }, 403)
   }
   const mode: 'cron' | 'manual' = cronToken ? 'cron' : 'manual'
 

@@ -27,6 +27,9 @@ const cors = {
 }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+/** Учасник з обмеженим доступом (лише певні роки або номери запусків); власник бачить усе. */
+const limited = (m: { role: string; access_years?: number[] | null; access_launches?: string[] | null } | null) =>
+  !!m && m.role !== 'owner' && ((m.access_years?.length ?? 0) > 0 || (m.access_launches?.length ?? 0) > 0)
 
 const YEAR = 2026
 const NEW_WINDOW = 150 // нові рядки шукаємо серед останніх N номерів таблиці
@@ -446,7 +449,7 @@ Deno.serve(async req => {
   const body = await req.json().catch(() => ({}))
   const cronToken = req.headers.get('x-cron-token')
   let caller: { id: string; email?: string } | null = null
-  let me: { role: string; email: string | null } | null = null
+  let me: { role: string; email: string | null; access_years?: number[] | null; access_launches?: string[] | null } | null = null
   if (cronToken) {
     const { data: t } = await admin.from('app_settings').select('value').eq('key', 'cron_token').maybeSingle()
     if (!t?.value || t.value !== cronToken) return json({ error: 'Невірний токен' }, 401)
@@ -457,9 +460,10 @@ Deno.serve(async req => {
     const { data: authData } = await admin.auth.getUser(jwt)
     caller = authData?.user ?? null
     if (!caller) return json({ error: 'Потрібно увійти' }, 401)
-    const { data: m } = await admin.from('workspace_members').select('role, email').eq('user_id', caller.id).maybeSingle()
+    const { data: m } = await admin.from('workspace_members').select('role, email, access_years, access_launches').eq('user_id', caller.id).maybeSingle()
     me = m
     if (me?.role !== 'owner' && me?.role !== 'editor') return json({ error: 'Синхронізувати можуть власник і редактори' }, 403)
+    if (limited(me)) return json({ error: 'Учасники з обмеженим доступом до запусків не можуть оновлювати дані всього простору' }, 403)
   }
   // Перевірка таблиці з «Налаштувань»: прочитати й розібрати, нічого не записуючи
   if (body?.check_sheet) {

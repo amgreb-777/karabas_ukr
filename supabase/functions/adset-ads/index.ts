@@ -12,6 +12,18 @@ const cors = {
 }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+/**
+ * Чи бачить учасник запуск. Запит іде від його імені, тож діють ті самі правила доступу бази (RLS):
+ * межа даних робочого простору й обмеження учасника за роками або номерами запусків.
+ */
+async function seesLaunch(jwt: string, id: number): Promise<boolean> {
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { data } = await db.from('launches').select('id').eq('id', id).maybeSingle()
+  return !!data
+}
 
 const GRAPH = `https://graph.facebook.com/${Deno.env.get('META_API_VERSION') ?? 'v26.0'}`
 /**
@@ -272,7 +284,7 @@ Deno.serve(async req => {
   const { launch_id } = await req.json().catch(() => ({}))
   if (!Number.isInteger(launch_id)) return json({ error: 'Потрібен launch_id' }, 400)
   const { data: launch } = await admin.from('launches').select('id, adset_id').eq('id', launch_id).maybeSingle()
-  if (!launch) return json({ error: 'Запуск не знайдено' }, 404)
+  if (!launch || !(await seesLaunch(jwt, launch_id))) return json({ error: 'Запуск не знайдено' }, 404)
 
   const adsetId = (launch.adset_id ?? '').trim()
   const resolved = /^\d{5,20}$/.test(adsetId) ? await accountsOf(admin, [adsetId], token) : null

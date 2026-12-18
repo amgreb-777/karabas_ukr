@@ -2,6 +2,7 @@ import { supabase } from '../supabase'
 import { eventTimeSource, fmtDate, fmtMoney, launchNo } from './format'
 import { baseCurrency } from './money'
 import { PAY_LABEL, type PayStatus } from './payments'
+import { accessSummary } from './myAccess'
 
 /** Дії, які фіксує клієнт (решту пишуть тригери бази та edge-функції). */
 export type ClientAction = 'auth.login' | 'app.open' | 'password.change' | 'report.download' | 'report.view' | 'export.csv' | 'export.xlsx' | 'export.pdf'
@@ -164,6 +165,7 @@ export const ACTIONS: Record<string, { label: string; group: ActionGroup; icon: 
   'export.pdf': { label: 'Експорт у PDF', group: 'export', icon: 'download' },
   'member.create': { label: 'Додавання учасника', group: 'team', icon: 'users' },
   'member.role': { label: 'Зміна ролі учасника', group: 'team', icon: 'users' },
+  'member.access': { label: 'Зміна доступу учасника', group: 'team', icon: 'users' },
   'member.reset_password': { label: 'Новий тимчасовий пароль', group: 'team', icon: 'key' },
   'member.delete': { label: 'Видалення учасника', group: 'team', icon: 'trash' },
 }
@@ -320,6 +322,8 @@ export function describe(r: ActivityRow): string | null {
       return `${d.full_name ? d.full_name + ' · ' : ''}${d.email ?? ''} · ${roleName(d.role)}`
     case 'member.role':
       return `${d.email ?? ''}: ${roleName(d.from)} → ${roleName(d.to)}`
+    case 'member.access':
+      return `${d.email ?? ''}: ${accessSummary(d.years as number[] | undefined, d.launches as string[] | undefined)}`
     case 'member.reset_password':
     case 'member.delete':
       return d.email ?? null

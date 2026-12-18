@@ -57,12 +57,22 @@ function floorDay(today: string) {
   d.setUTCMonth(d.getUTCMonth() - KEEP_MONTHS)
   return addDays(d.toISOString().slice(0, 10), 1)
 }
+/** Межа даних робочого простору (workspace_config.data_from, напр. "2026-01-01"): старіше не віддаємо нікому. */
+// deno-lint-ignore no-explicit-any
+async function dataFrom(admin: any): Promise<string> {
+  const { data } = await admin.from('workspace_config').select('value').eq('key', 'data_from').maybeSingle()
+  return typeof data?.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.value) ? data.value : ''
+}
 function monthEnd(month: string) {
   const [y, m] = month.split('-').map(Number)
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
 }
 
 type Row = { account_id: string; day: string; account_name: string | null; currency: string | null; spend: number; impressions: number; link_clicks: number; synced_at: string }
+
+/** Учасник з обмеженим доступом (лише певні роки або номери запусків); власник бачить усе. */
+const limited = (m: { role: string; access_years?: number[] | null; access_launches?: string[] | null } | null) =>
+  !!m && m.role !== 'owner' && ((m.access_years?.length ?? 0) > 0 || (m.access_launches?.length ?? 0) > 0)
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -75,10 +85,12 @@ Deno.serve(async req => {
   const { data: authData } = await admin.auth.getUser(jwt)
   const caller = authData?.user
   if (!caller) return json({ error: 'Потрібно увійти' }, 401)
-  const { data: me } = await admin.from('workspace_members').select('role').eq('user_id', caller.id).maybeSingle()
+  const { data: me } = await admin.from('workspace_members').select('role, access_years, access_launches').eq('user_id', caller.id).maybeSingle()
   if (!me) return json({ error: 'Немає доступу до робочого простору' }, 403)
 
   const { force, month, year, check } = await req.json().catch(() => ({}))
+  // Загальні суми кабінетів обмеженим учасникам не віддаємо (як і правила доступу бази)
+  if (check === undefined && limited(me)) return json({ ok: true, cached: true, rows: [] })
 
   // Перевірка кабінету зі сторінки «Налаштування»: чи бачить його токен, назва, валюта, бізнес
   if (check !== undefined) {
@@ -117,6 +129,8 @@ Deno.serve(async req => {
   }
   if (until > today) until = today
   if (since < floorDay(today)) since = floorDay(today)
+  const dataStart = await dataFrom(admin)
+  if (since < dataStart) since = dataStart
   if (since > until) return json({ ok: true, cached: true, rows: [] })
 
   // Кеш: свіжий (30 хв) або завершений місяць, оновлений щонайменше через 3 дні після його кінця

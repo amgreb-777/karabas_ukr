@@ -215,6 +215,23 @@ function matchMoved(free: SaleRow[], rest: LaunchLite[]): Map<number, Match> {
   return out
 }
 
+/** Учасник з обмеженим доступом (лише певні роки або номери запусків); власник бачить усе. */
+const limited = (m: { role: string; access_years?: number[] | null; access_launches?: string[] | null } | null) =>
+  !!m && m.role !== 'owner' && ((m.access_years?.length ?? 0) > 0 || (m.access_launches?.length ?? 0) > 0)
+
+/**
+ * Чи бачить учасник запуск. Запит іде від його імені, тож діють ті самі правила доступу бази (RLS):
+ * межа даних робочого простору й обмеження учасника за роками або номерами запусків.
+ */
+async function seesLaunch(jwt: string, id: number): Promise<boolean> {
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { data } = await db.from('launches').select('id').eq('id', id).maybeSingle()
+  return !!data
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -227,22 +244,28 @@ Deno.serve(async req => {
   // Щоденний запуск з pg_cron: перевіряємо токен і годину (cron стартує о 06:00 і 07:00 UTC — одна з них 9:00 у Києві)
   const cronToken = req.headers.get('x-cron-token')
   let caller: { id: string; email?: string } | null = null
-  let me: { role: string; email: string | null } | null = null
+  let jwt = ''
+  let me: { role: string; email: string | null; access_years?: number[] | null; access_launches?: string[] | null } | null = null
   if (cronToken) {
     const { data: t } = await admin.from('app_settings').select('value').eq('key', 'cron_token').maybeSingle()
     if (!t?.value || t.value !== cronToken) return json({ error: 'Невірний токен' }, 401)
     if (body?.force !== true && kyiv.hour !== 9) return json({ ok: true, skipped: true, reason: `у Києві ${kyiv.hour}:00, оновлення о 9:00` })
   } else {
-    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
     const { data: authData } = await admin.auth.getUser(jwt)
     caller = authData?.user ?? null
     if (!caller) return json({ error: 'Потрібно увійти' }, 401)
-    const { data: m } = await admin.from('workspace_members').select('role, email').eq('user_id', caller.id).maybeSingle()
+    const { data: m } = await admin.from('workspace_members').select('role, email, access_years, access_launches').eq('user_id', caller.id).maybeSingle()
     me = m
     if (me?.role !== 'owner' && me?.role !== 'editor') return json({ error: 'Оновлювати продажі можуть власник і редактори' }, 403)
   }
   const onlyId = Number.isInteger(body?.launch_id) ? Number(body.launch_id) : null
   const mode: 'cron' | 'manual' | 'launch' = cronToken ? 'cron' : onlyId ? 'launch' : 'manual'
+  // Обмежений учасник оновлює продажі лише своїх запусків, по одному
+  if (!cronToken && limited(me) && typeof body?.check_report_url !== 'string') {
+    if (!onlyId) return json({ error: 'Учасники з обмеженим доступом до запусків не можуть оновлювати дані всього простору' }, 403)
+    if (!(await seesLaunch(jwt, onlyId))) return json({ error: 'Запуск не знайдено' }, 404)
+  }
   const dry = body?.dry_run === true
   // Перевірка посилання зі сторінки «Налаштування»: чи відкривається звіт і скільки в ньому подій
   if (typeof body?.check_report_url === 'string') {
