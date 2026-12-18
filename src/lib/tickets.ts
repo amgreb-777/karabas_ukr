@@ -16,10 +16,28 @@ export function soldOf(l: L): number | null {
   return l.tickets_detail?.sold ?? l.tickets_sold
 }
 
-/** Частка проданих квитків від ємності залу (0..1+); null — немає продажів або ємності. */
-export function fillOf(l: Pick<Launch, 'tickets_sold' | 'tickets_detail' | 'hall_capacity'>): number | null {
-  const sold = soldOf(l as L)
-  return sold != null && l.hall_capacity ? sold / l.hall_capacity : null
+type C = Pick<Launch, 'tickets_sold' | 'tickets_detail' | 'hall_capacity' | 'event_time' | 'venue'>
+
+/** Кількість показів у залі: різні (дата, час) серед сеансів звіту продажів; без звіту — часи в «Час події». Мінімум 1.
+ *  Для туру з кількома залами («dd.mm Місто — Зал; …») ємність уже сумарна, тож покази не множимо. */
+export function showsOf(l: Pick<Launch, 'tickets_detail' | 'event_time' | 'venue'>): number {
+  if (l.venue?.includes('; ')) return 1
+  const s = l.tickets_detail?.sessions
+  if (s?.length) return Math.max(1, new Set(s.map(x => `${x.date}|${x.time ?? x.session}`)).size)
+  const times = new Set((l.event_time ?? '').split(',').map(t => t.trim()).filter(t => /^\d{2}:\d{2}$/.test(t)))
+  return Math.max(1, times.size)
+}
+
+/** Місць на всі покази: ємність залу × кількість показів; null — ємність невідома. */
+export function capacityOf(l: Pick<Launch, 'tickets_detail' | 'event_time' | 'venue' | 'hall_capacity'>): number | null {
+  return l.hall_capacity ? l.hall_capacity * showsOf(l) : null
+}
+
+/** Частка проданих квитків від місць на всі покази (0..1+); null — немає продажів або ємності. */
+export function fillOf(l: C): number | null {
+  const sold = soldOf(l as unknown as L)
+  const cap = capacityOf(l)
+  return sold != null && cap ? sold / cap : null
 }
 
 /** 0.574 → «57%», 0.004 → «<1%». */

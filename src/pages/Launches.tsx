@@ -5,7 +5,7 @@ import type { Launch, LaunchDraft } from '../types'
 import { metaShort, showEnd } from '../lib/metaStatus'
 import { urlKey } from '../lib/urlSearch'
 import { parseTerms, termMatches } from '../lib/search'
-import { eventPerTicket, fillOf, fmtPct, reservedOf, salesByEvent, soldOf, ticketTotals } from '../lib/tickets'
+import { capacityOf, eventPerTicket, fillOf, fmtPct, reservedOf, salesByEvent, showsOf, soldOf, ticketTotals } from '../lib/tickets'
 import { curLabel, displayCurrency, nativeLaunch } from '../lib/money'
 import { adsManagerUrl, daysUntil, download, eventTimeSource, fmtDate, fmtDateTime, fmtNum, fmtMoney, fmtMoneyCents, launchNo, monthKey, monthLabel, needsReport, toCsv, todayISO } from '../lib/format'
 import { Icon } from '../components/Icon'
@@ -68,6 +68,11 @@ function loadPrefs() {
 }
 
 /** Сеанси події: «12:00, 15:00» → ['12:00', '15:00']. */
+/** «877 місць × 2 покази = 1 754 місць» або «877 місць». */
+const capText = (r: Launch) => {
+  const n = showsOf(r)
+  return n > 1 ? `${fmtNum(r.hall_capacity)} місць × ${n} ${n < 5 ? 'покази' : 'показів'} = ${fmtNum(capacityOf(r))} місць` : `${fmtNum(r.hall_capacity)} місць`
+}
 const sessionTimes = (r: Launch) => (r.event_time ?? '').split(',').map(t => t.trim()).filter(t => /^\d{2}:\d{2}$/.test(t))
 /** Сортування на телефоні (там немає заголовків таблиці). */
 const SORT_SM: [string, string][] = [
@@ -256,6 +261,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
         : key === 'event_date' ? (r.event_date ? `${r.event_date} ${sessionTimes(r)[0] ?? '99:99'}` : null)
         : key === 'tickets_sold' ? soldOf(r)
         : key === 'fill' ? fillOf(r)
+        : key === 'hall_capacity' ? capacityOf(r)
         : (r[key] as string | number | null)
     out.sort((a, b) => {
       const av = val(a)
@@ -394,7 +400,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     const fill = fillOf(r)
     const tip = [
       `Продано: ${fmtNum(sold)} шт${res ? ` · у реалізації: ${fmtNum(res)} шт · разом у звіті: ${fmtNum(r.tickets_sold)} шт` : ''}`,
-      fill != null ? `Продано ${fmtPct(fill)} від ємності залу (${fmtNum(r.hall_capacity)} місць)` : null,
+      fill != null ? `Продано ${fmtPct(fill)} від ємності залу (${capText(r)})` : null,
       ...(t?.sessions ?? []).map(x => `${x.session}: продано ${fmtNum(x.sold)}, у реалізації ${fmtNum(x.reserved)}, разом ${fmtNum(x.qty)}`),
       t?.sum ? `Сума: ${fmtNum(Math.round(t.sum))} грн` : null,
       t?.by === 'moved' ? `Увага: у звіті продажів дата події ${fmtDate(t.report_date)}` : null,
@@ -818,7 +824,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               <Th k="total_budget" className="num th-wrap" tip={`Загальний бюджет на весь період, ${curLabel()}`}>{'Загаль\u00ADний'}</Th>
               <Th k="spent_usd" className="num th-wrap" tip={`Фактичні витрати з Meta, ${curLabel()}.\nСмужка — частка використаного бюджету (загального або добовий × дні показів); жовта — перевитрата`}>Витрати META</Th>
               <Th k="tickets_sold" className="num th-wrap" tip={"Продано квитків на подію за звітами Karabas — лише фактично продані.\n«+N» — ще у реалізації (не продані), у вартість квитка не входять.\n«N%» — продано від ємності залу.\nСмужка — порівняно з топ-10% продажів серед показаних рядків (повна смужка)"}>Квитків продано</Th>
-              <Th k="hall_capacity" className="num th-wrap" tip={"Ємність залу — кількість місць із бази залів Karabas.\nЗаповнюється за місцем проведення або вручну в редакторі запуску"}>{'Ємність залу'}</Th>
+              <Th k="hall_capacity" className="num th-wrap" tip={"Ємність залу — місць на всі покази: місткість залу з бази Karabas × кількість показів.\nПокази — різні дата й час у звіті продажів, а без звіту — час події («15:00, 18:00»)"}>{'Ємність залу'}</Th>
               {/* М’які переноси (\u00AD): слово ділиться лише тоді, коли таблиці бракує ширини */}
               <th className="c-check">{'За\u00ADпуск'}</th>
               <th className="c-check">Звіт</th>
@@ -867,7 +873,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
                   <td className="num">{fmtMoney(r.total_budget)}</td>
                   <td className="num">{spentCell(r)}</td>
                   <td className="num">{ticketsCell(r)}</td>
-                  <td className="num">{r.hall_capacity ? fmtNum(r.hall_capacity) : <span className="muted" title={r.venue ? `Ємність залу «${r.venue}» невідома` : 'Місце проведення не вказано'}>—</span>}</td>
+                  <td className="num">{r.hall_capacity ? <span title={capText(r)}>{fmtNum(capacityOf(r))}{showsOf(r) > 1 && <small className="cap-x">{showsOf(r)} × {fmtNum(r.hall_capacity)}</small>}</span> : <span className="muted" title={r.venue ? `Ємність залу «${r.venue}» невідома` : 'Місце проведення не вказано'}>—</span>}</td>
                   <td className="c-check" onClick={e => e.stopPropagation()}>
                     <input type="checkbox" checked={r.is_launched} disabled={!canEdit} onChange={e => quick(r, { is_launched: e.target.checked })} aria-label="Запуск" />
                   </td>
@@ -919,7 +925,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
                   {r.total_budget != null && <> {fmtMoney(r.total_budget)}<small> заг.</small></>}
                   {r.spent_usd != null && <> · {fmtMoney(r.spent_usd)}<small> витр.</small></>}
                   {r.tickets_sold != null && <> · {fmtNum(soldOf(r))}<small> квит.</small></>}
-                  {r.hall_capacity ? <> · {fillOf(r) != null && <>{fmtPct(fillOf(r)!)} </>}<small>з {fmtNum(r.hall_capacity)} місць</small></> : null}
+                  {r.hall_capacity ? <> · {fillOf(r) != null && <>{fmtPct(fillOf(r)!)} </>}<small>з {fmtNum(capacityOf(r))} місць{showsOf(r) > 1 ? ` (${showsOf(r)} покази)` : ''}</small></> : null}
                 </span>
                 <span className="checks" onClick={e => e.stopPropagation()}>
                   <label><input type="checkbox" checked={r.is_launched} disabled={!canEdit} onChange={e => quick(r, { is_launched: e.target.checked })} />Запуск</label>
