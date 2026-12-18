@@ -951,6 +951,8 @@ a.card-link .icon { flex: none; }
 .lc-sub .lc-adset-btn { height: 28px; gap: 6px; }
 .lc-sub .lc-stopped { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lc-sub .lc-adset-btn.danger { border-color: color-mix(in srgb, var(--critical) 35%, var(--border)); }
+.lc-sub .lc-place { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lc-sub .lc-cap { font-style: normal; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 999px; background: var(--surface-2, color-mix(in srgb, var(--text) 6%, transparent)); font-size: .86em; }
 
 .lc-timeline { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 18px 16px 16px; position: relative; }
 .lc-tl { display: flex; flex-direction: column; gap: 3px; position: relative; padding-top: 22px; min-width: 0; }
@@ -1441,3 +1443,19 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
   .an-funnel li { grid-template-columns: minmax(90px, 34%) 1fr 70px 44px; gap: 6px; }
 }
 
+
+/* Доступ учасника: роки запуску та номери запусків */
+.member-list li { flex-wrap: wrap; }
+.access-editor { flex: 1 1 100%; display: flex; flex-direction: column; gap: 12px; margin: 2px 0 4px 44px; padding: 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+.access-editor .seg { align-self: flex-start; }
+.access-years { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.access-years legend { padding: 0; margin-bottom: 6px; }
+.access-year { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 550; cursor: pointer; }
+.access-nums { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
+.access-note { margin: 0; }
+.access-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .access-editor { margin-left: 0; }
+  .access-editor .seg { align-self: stretch; }
+  .access-nums { max-width: none; }
+}

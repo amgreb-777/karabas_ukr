@@ -89,6 +89,10 @@ function snippet(html: string, date: string) {
   return { ld, text: i >= 0 ? text.slice(Math.max(0, i - 80), i + 160) : text.slice(0, 200) }
 }
 
+/** Учасник з обмеженим доступом (лише певні роки або номери запусків); власник бачить усе. */
+const limited = (m: { role: string; access_years?: number[] | null; access_launches?: string[] | null } | null) =>
+  !!m && m.role !== 'owner' && ((m.access_years?.length ?? 0) > 0 || (m.access_launches?.length ?? 0) > 0)
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -100,7 +104,7 @@ Deno.serve(async req => {
   // Щоденний запуск з pg_cron: перевіряємо токен і годину (cron стартує о 06:01 і 07:01 UTC — одна з них 9:01 у Києві)
   const cronToken = req.headers.get('x-cron-token')
   let caller: { id: string; email?: string } | null = null
-  let me: { role: string; email: string | null } | null = null
+  let me: { role: string; email: string | null; access_years?: number[] | null; access_launches?: string[] | null } | null = null
   if (cronToken) {
     const { data: t } = await admin.from('app_settings').select('value').eq('key', 'cron_token').maybeSingle()
     if (!t?.value || t.value !== cronToken) return json({ error: 'Невірний токен' }, 401)
@@ -111,9 +115,10 @@ Deno.serve(async req => {
     const { data: authData } = await admin.auth.getUser(jwt)
     caller = authData?.user ?? null
     if (!caller) return json({ error: 'Потрібно увійти' }, 401)
-    const { data: m } = await admin.from('workspace_members').select('role, email').eq('user_id', caller.id).maybeSingle()
+    const { data: m } = await admin.from('workspace_members').select('role, email, access_years, access_launches').eq('user_id', caller.id).maybeSingle()
     me = m
     if (me?.role !== 'owner' && me?.role !== 'editor') return json({ error: 'Оновлювати час подій можуть власник і редактори' }, 403)
+    if (limited(me)) return json({ error: 'Учасники з обмеженим доступом до запусків не можуть оновлювати дані всього простору' }, 403)
   }
 
   const dry = body?.dry_run === true

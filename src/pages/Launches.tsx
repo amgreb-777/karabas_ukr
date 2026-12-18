@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase'
+import { useMyAccess } from '../lib/myAccess'
 import type { Launch, LaunchDraft } from '../types'
 import { metaShort, showEnd } from '../lib/metaStatus'
 import { urlKey } from '../lib/urlSearch'
@@ -88,6 +89,8 @@ function matchTime(r: Launch, f: string) {
 }
 
 export default function Launches({ rows: allRows, loading, canEdit, update, updateMany, create, remove, reports, reload, intent }: Props) {
+  // Синхронізація всього простору (таблиці, продажі, витрати) — лише учасникам з повним доступом до запусків
+  const canSync = canEdit && !useMyAccess().limited
   // Рік запуску (за датою старту РК): за замовчуванням поточний, якщо він є в даних, інакше — останній; '' — усі роки
   const years = useMemo(() => [...new Set(allRows.map(launchYear))].sort((a, b) => b - a), [allRows])
   const [yearSel, setYearSel] = useState<string | null>(intent?.fromDashboard ? intent.fromDashboard.year : null)
@@ -201,7 +204,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       }
       if (flag === 'not_reported' && (r.is_reported || !r.is_launched || !needsReport(r))) return false
       if (terms.length) {
-        const hay = [launchNo(r), r.event_name, r.city, r.campaign_type, r.adset_id, r.note, r.event_url, urlKey(r.event_url), r.brief].join(' ').toLowerCase()
+        const hay = [launchNo(r), r.event_name, r.city, r.venue, r.campaign_type, r.adset_id, r.note, r.event_url, urlKey(r.event_url), r.brief].join(' ').toLowerCase()
         // Умови через кому — мають збігтися всі. Посилання шукаємо з нормалізацією
         // (мова, /order/, параметри, слеш, піддомен karabas.com), дату — за датою події.
         if (!terms.every(t => termMatches(t, hay, r.event_url, r.event_date))) return false
@@ -581,7 +584,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               <Icon name="wallet" /><span className="hide-sm">Оплати</span>
             </button>
           )}
-          {canEdit && (
+          {canSync && (
             <button
               className={'btn' + (sheetSync ? ' is-busy' : '')}
               disabled={sheetSync}
@@ -592,7 +595,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               <Icon name="table" className={sheetSync ? 'pulse' : undefined} /><span className="hide-sm">{sheetSync ? 'Синхронізую…' : 'Синхронізувати з таблицями'}</span><span className="show-sm">Таблиці</span>
             </button>
           )}
-          {canEdit && (
+          {canSync && (
             <button
               className={'btn' + (salesSync ? ' is-busy' : '')}
               disabled={salesSync}
@@ -603,7 +606,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               <Icon name="ticket" className={salesSync ? 'pulse' : undefined} /><span className="hide-sm">{salesSync ? 'Оновлюю продажі…' : 'Оновити продажі'}</span><span className="show-sm">Продажі</span>
             </button>
           )}
-          {canEdit && (
+          {canSync && (
             <button
               className={'btn' + (syncing ? ' is-busy' : '')}
               disabled={syncing}

@@ -7,6 +7,7 @@ import type { Launch } from '../types'
 import { BUDGET_CATEGORIES, budgetCategory, type BudgetCategory } from '../lib/budget'
 import { useAdsetSpend } from '../lib/adsetSpend'
 import { kyivDay, useDailySpend } from '../lib/accountSpend'
+import { useMyAccess } from '../lib/myAccess'
 import { fmtMoneyCents } from '../lib/format'
 import { curLabel, displayCurrency, ratesLoaded, useMoneyVersion } from '../lib/money'
 
@@ -46,7 +47,9 @@ export default function BudgetWeeks({ period, launches }: { period: string; laun
   const isMonth = /^\d{4}-\d{2}$/.test(period)
   const month = isMonth ? period : null
   const data = useAdsetSpend(month)
-  const daily = useDailySpend(month)
+  // Звірка з кабінетами — лише з повним доступом (обмеженому учаснику суми кабінетів не видно)
+  const limited = useMyAccess().limited
+  const daily = useDailySpend(limited ? null : month)
   const today = kyivDay()
   useMoneyVersion()
   const cur = displayCurrency()
@@ -107,13 +110,13 @@ export default function BudgetWeeks({ period, launches }: { period: string; laun
 
   // Звірка з денним розрізом по кабінетах — лише завершені дні місяця (сьогоднішні дані Meta ще змінюються)
   const check = useMemo(() => {
-    if (!month || !data.rows || !daily.rows) return null
+    if (limited || !month || !data.rows || !daily.rows) return null
     const done = (d: string) => d.slice(0, 7) === month && d < today
     const byAdsets = data.rows.filter(r => done(r.day)).reduce((s, r) => s + r.spend, 0)
     const byDays = daily.rows.filter(r => done(r.day)).reduce((s, r) => s + Number(r.spend), 0)
     if (!byDays && !byAdsets) return null
     return { byAdsets, diff: Math.round((byAdsets - byDays) * 100) / 100 }
-  }, [month, data.rows, daily.rows, today])
+  }, [month, data.rows, daily.rows, today, limited])
 
   // Дані для експорту — та сама таблиця, що на екрані
   const report = useMemo<WeeklyReport | null>(() => {

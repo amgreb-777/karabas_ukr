@@ -7,6 +7,7 @@ import type { LaunchesIntent } from './Launches'
 import { Icon } from '../components/Icon'
 import { BUDGET_CATEGORIES, budgetCategory } from '../lib/budget'
 import { useAccountSpend } from '../lib/accountSpend'
+import { useMyAccess } from '../lib/myAccess'
 import { groupLabel, launchYear, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
 
 function group(rows: Launch[], key: (l: Launch) => string | null, val: (l: Launch) => number = () => 1) {
@@ -100,6 +101,8 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
 
   const today = todayISO()
   const acc = useAccountSpend()
+  // Загальні витрати кабінетів учаснику з обмеженим доступом не видно
+  const accLimited = useMyAccess().limited
   const kpi = useMemo(() => {
     const active = scoped.filter(r => r.status === 'в показе')
     const spent = scoped.reduce((s, r) => s + (r.spent_usd ?? 0), 0)
@@ -323,7 +326,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
         <div className="kpi card accent">
           <span className="kpi-label">Зараз у показі</span>
           <span className="kpi-value">{fmtNum(kpi.active)}</span>
-          {acc.rows ? (
+          {accLimited ? null : acc.rows ? (
             <div className="kpi-acc" title={acc.error ? `Не вдалося оновити: ${acc.error}` : 'Фактичні витрати за вчора з кабінетів Meta (без урахування фільтрів)'}>
               <span className="kpi-acc-total">Вчора {fmtDate(acc.day, true)}: <b>{fmtMoney(acc.total)}</b></span>
               {acc.rows.map((r, i) => (

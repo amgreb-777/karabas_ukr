@@ -8,6 +8,7 @@ import { logActivity } from '../lib/activity'
 import type { MonthlyReport, MonthlyRow } from '../lib/dynamicsExport'
 import { useActiveAccountIds } from '../lib/accounts'
 import { curLabel, isConverted, withSymbol } from '../lib/money'
+import { useDataFrom } from '../lib/dataFrom'
 
 /** Колір закріплений за позицією кабінету в «Налаштуваннях». */
 const COLORS = ['var(--acc-1)', 'var(--acc-2)', 'var(--acc-3)', 'var(--acc-4)']
@@ -110,19 +111,21 @@ function accViews(order: string[]): { id: AccView; label: string; title: string 
   ]
 }
 
-/** Доступні періоди: місяці й роки, за які Meta ще віддає статистику (від найновіших). */
+/** Доступні періоди: місяці й роки, за які Meta ще віддає статистику і не раніше межі даних простору (від найновіших). */
 function usePeriods() {
   const today = kyivDay()
   const curMonth = today.slice(0, 7)
   const curYear = today.slice(0, 4)
+  const dataFrom = useDataFrom().slice(0, 7)
   return useMemo(() => {
-    const floor = shiftMonth(curMonth, -KEEP_MONTHS)
+    const metaFloor = shiftMonth(curMonth, -KEEP_MONTHS)
+    const floor = dataFrom > metaFloor && dataFrom <= curMonth ? dataFrom : metaFloor
     const months: string[] = []
     for (let m = curMonth; m >= floor; m = shiftMonth(m, -1)) months.push(m)
     const years: string[] = []
     for (let y = Number(curYear); y >= Number(floor.slice(0, 4)); y--) years.push(String(y))
     return { months, years }
-  }, [curMonth, curYear])
+  }, [curMonth, curYear, dataFrom])
 }
 
 /** Вибір періоду: стрілки ← → і список «Місяць / Рік цілком». */

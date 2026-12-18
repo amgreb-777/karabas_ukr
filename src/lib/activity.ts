@@ -2,6 +2,7 @@ import { supabase } from '../supabase'
 import { eventTimeSource, fmtDate, fmtMoney, launchNo } from './format'
 import { baseCurrency } from './money'
 import { PAY_LABEL, type PayStatus } from './payments'
+import { accessSummary } from './myAccess'
 
 /** Дії, які фіксує клієнт (решту пишуть тригери бази та edge-функції). */
 export type ClientAction = 'auth.login' | 'app.open' | 'password.change' | 'report.download' | 'report.view' | 'export.csv' | 'export.xlsx' | 'export.pdf'
@@ -151,6 +152,7 @@ export const ACTIONS: Record<string, { label: string; group: ActionGroup; icon: 
   'sales.sync': { label: 'Оновлення продажів квитків', group: 'launches', icon: 'refresh' },
   'stats.refresh': { label: 'Оновлення графіків витрат по днях', group: 'launches', icon: 'refresh' },
   'event_time.sync': { label: 'Оновлення часу подій', group: 'launches', icon: 'refresh' },
+  'event_venue.sync': { label: 'Оновлення місць проведення', group: 'launches', icon: 'refresh' },
   'adset.pause': { label: 'Вимкнення групи в Meta', group: 'launches', icon: 'refresh' },
   'adset.activate': { label: 'Увімкнення групи в Meta', group: 'launches', icon: 'refresh' },
   'ad.pause': { label: 'Вимкнення оголошення в Meta', group: 'launches', icon: 'refresh' },
@@ -164,6 +166,7 @@ export const ACTIONS: Record<string, { label: string; group: ActionGroup; icon: 
   'export.pdf': { label: 'Експорт у PDF', group: 'export', icon: 'download' },
   'member.create': { label: 'Додавання учасника', group: 'team', icon: 'users' },
   'member.role': { label: 'Зміна ролі учасника', group: 'team', icon: 'users' },
+  'member.access': { label: 'Зміна доступу учасника', group: 'team', icon: 'users' },
   'member.reset_password': { label: 'Новий тимчасовий пароль', group: 'team', icon: 'key' },
   'member.delete': { label: 'Видалення учасника', group: 'team', icon: 'trash' },
 }
@@ -192,6 +195,10 @@ export const FIELD_LABELS: Record<string, string> = {
   event_time_source: 'Джерело часу події',
   event_name: 'Назва події',
   city: 'Місто',
+  venue: 'Місце проведення',
+  venue_id: 'Зал (довідник)',
+  venue_source: 'Джерело місця проведення',
+  hall_capacity: 'Ємність залу',
   event_url: 'URL події',
   adset_id: 'ID групи',
   ads_manager_url: 'Ads Manager',
@@ -228,6 +235,7 @@ export function fmtValue(field: string, v: unknown, currency?: string): string {
   // Журнал зберігає суми у валюті кабінету — показуємо їх як є, без перерахунку
   if (MONEY.has(field)) return fmtMoney(Number(v), currency ?? baseCurrency())
   if (field === 'event_time_source') return eventTimeSource(String(v))
+  if (field === 'venue_source') return v === 'site' ? 'сайт karabas.com' : v === 'manual' ? 'вручну' : String(v)
   if (field === 'pay_status') return PAY_LABEL[v as PayStatus] ?? String(v)
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v)
   return String(v)
@@ -309,6 +317,9 @@ export function describe(r: ActivityRow): string | null {
       const parts = [['sheet', 'з таблиці'], ['site', 'з сайту'], ['sales', 'зі звіту']].filter(([k]) => bs[k]).map(([k, t]) => `${t} ${bs[k]}`)
       return [`знайдено ${d.found}`, `оновлено ${d.updated ?? 0}`, parts.length ? parts.join(', ') : null, d.missing ? `без часу ${d.missing}` : null].filter(Boolean).join(' · ')
     }
+    case 'event_venue.sync':
+      if (d.found === undefined) return null
+      return [d.mode === 'cron' ? 'щоденне оновлення' : null, `знайдено ${d.found}`, `оновлено ${d.updated ?? 0}`, d.with_capacity !== undefined ? `з ємністю залу ${d.with_capacity}` : null, d.missing ? `без місця ${d.missing}` : null].filter(Boolean).join(' · ')
     case 'adset.pause':
     case 'adset.activate':
       return [d.adset_id ? `група ${d.adset_id}` : null, d.from || d.to ? `${d.from ?? '—'} → ${d.to ?? '—'}` : null].filter(Boolean).join(' · ') || null
@@ -320,6 +331,8 @@ export function describe(r: ActivityRow): string | null {
       return `${d.full_name ? d.full_name + ' · ' : ''}${d.email ?? ''} · ${roleName(d.role)}`
     case 'member.role':
       return `${d.email ?? ''}: ${roleName(d.from)} → ${roleName(d.to)}`
+    case 'member.access':
+      return `${d.email ?? ''}: ${accessSummary(d.years as number[] | undefined, d.launches as string[] | undefined)}`
     case 'member.reset_password':
     case 'member.delete':
       return d.email ?? null

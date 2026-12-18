@@ -23,6 +23,12 @@ async function activeAccounts(admin: any): Promise<string[]> {
   if (error) throw new Error('Не вдалося прочитати кабінети з налаштувань: ' + error.message)
   return (data ?? []).map((a: { id: string }) => a.id)
 }
+/** Межа даних робочого простору (workspace_config.data_from, напр. "2026-01-01"): старіше не віддаємо нікому. */
+// deno-lint-ignore no-explicit-any
+async function dataFrom(admin: any): Promise<string> {
+  const { data } = await admin.from('workspace_config').select('value').eq('key', 'data_from').maybeSingle()
+  return typeof data?.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.value) ? data.value : ''
+}
 const TZ = 'Europe/Kyiv'
 const CACHE_MS = 30 * 60_000
 const DAY = 86_400_000
@@ -46,6 +52,26 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'nume
 
 type Row = { day: string; adset_id: string; account_id: string; adset_name: string | null; campaign_name: string | null; spend: number; synced_at: string }
 
+/** Учасник з обмеженим доступом (лише певні роки або номери запусків); власник бачить усе. */
+const limited = (m: { role: string; access_years?: number[] | null; access_launches?: string[] | null } | null) =>
+  !!m && m.role !== 'owner' && ((m.access_years?.length ?? 0) > 0 || (m.access_launches?.length ?? 0) > 0)
+
+/** Групи оголошень запусків, які бачить учасник (від його імені — через правила доступу бази). */
+async function visibleAdsets(jwt: string): Promise<Set<string>> {
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const out = new Set<string>()
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('launches').select('adset_id').not('adset_id', 'is', null).order('id').range(from, from + 999)
+    if (error) throw new Error(error.message)
+    for (const r of (data ?? []) as { adset_id: string }[]) if (r.adset_id?.trim()) out.add(r.adset_id.trim())
+    if (!data || data.length < 1000) break
+  }
+  return out
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -57,7 +83,7 @@ Deno.serve(async req => {
   const { data: authData } = await admin.auth.getUser(jwt)
   const caller = authData?.user
   if (!caller) return json({ error: 'Потрібно увійти' }, 401)
-  const { data: me } = await admin.from('workspace_members').select('role').eq('user_id', caller.id).maybeSingle()
+  const { data: me } = await admin.from('workspace_members').select('role, access_years, access_launches').eq('user_id', caller.id).maybeSingle()
   if (!me) return json({ error: 'Немає доступу до робочого простору' }, 403)
 
   const { month, force } = await req.json().catch(() => ({}))
@@ -69,7 +95,11 @@ Deno.serve(async req => {
   let until = addDays(last, 6 - weekday(last))
   const now = today()
   if (until > now) until = now
-  if (since > until) return json({ ok: true, cached: true, since, until, rows: [] })
+  const dataStart = await dataFrom(admin)
+  if (since > until || last < dataStart) return json({ ok: true, cached: true, since, until, rows: [] })
+  // Обмеженим учасникам — лише групи видимих їм запусків
+  const allowed = limited(me) ? await visibleAdsets(jwt) : null
+  const keep = (rs: Row[]) => rs.filter(r => r.day >= dataStart && (!allowed || allowed.has(r.adset_id)))
 
   // Збережене (PostgREST віддає до 1000 рядків за раз)
   async function cached() {
@@ -94,7 +124,7 @@ Deno.serve(async req => {
       const complete = new Set(rows.map(r => r.day)).size === days
       const fresh = rows.every(r => Date.now() - Date.parse(r.synced_at) < CACHE_MS)
       const settled = rows.every(r => r.synced_at.slice(0, 10) > addDays(until, 3))
-      if (complete && (fresh || settled)) return json({ ok: true, cached: true, since, until, rows })
+      if (complete && (fresh || settled)) return json({ ok: true, cached: true, since, until, rows: keep(rows) })
     }
 
     const token = Deno.env.get('META_ACCESS_TOKEN')
@@ -139,7 +169,7 @@ Deno.serve(async req => {
     // Попутно запам'ятовуємо кабінет кожної групи — для посилань на Ads Manager і оновлення витрат
     const pairs = [...new Map(rows.map(r => [r.adset_id, { adset_id: r.adset_id, account_id: r.account_id }])).values()]
     for (let i = 0; i < pairs.length; i += 1000) await admin.from('adset_accounts').upsert(pairs.slice(i, i + 1000), { onConflict: 'adset_id', ignoreDuplicates: true })
-    return json({ ok: true, cached: false, since, until, rows })
+    return json({ ok: true, cached: false, since, until, rows: keep(rows) })
   } catch (e) {
     const msg = (e as Error).message
     return json(e instanceof MetaError ? { ok: false, error: msg } : { error: msg }, e instanceof MetaError ? 200 : 500)

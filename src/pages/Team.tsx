@@ -5,6 +5,7 @@ import type { Member, Role } from '../types'
 import { roleLabel } from '../App'
 import { Icon } from '../components/Icon'
 import { ago, type ActivitySummary } from '../lib/activity'
+import { accessSummary, parseLaunchList, useMyAccess } from '../lib/myAccess'
 
 interface Credentials {
   email: string
@@ -50,6 +51,9 @@ export default function Team({ role, myId, onChangePassword, onOpenActivity }: {
   const [creds, setCreds] = useState<Credentials | null>(null)
   const isOwner = role === 'owner'
   const [lastSeen, setLastSeen] = useState<Map<string, string>>(new Map())
+  const [accessFor, setAccessFor] = useState<string | null>(null)
+  const [years, setYears] = useState<number[]>([])
+  const mine = useMyAccess()
 
   async function load() {
     const { data } = await supabase.from('workspace_members').select('*').order('created_at')
@@ -65,6 +69,15 @@ export default function Team({ role, myId, onChangePassword, onOpenActivity }: {
       const m = new Map<string, string>()
       for (const r of (data as ActivitySummary[] | null) ?? []) if (r.user_id) m.set(r.user_id, r.last_at)
       setLastSeen(m)
+    })
+  }, [isOwner])
+  // Роки для обмеження доступу: від найранішого запуску, який бачить власник, до наступного року
+  useEffect(() => {
+    if (!isOwner) return
+    supabase.from('launches').select('year').order('year').limit(1).then(({ data }) => {
+      const now = new Date().getFullYear()
+      const from = Math.min((data?.[0] as { year?: number } | undefined)?.year ?? now, now)
+      setYears(Array.from({ length: now + 2 - from }, (_, i) => from + i))
     })
   }, [isOwner])
 
@@ -148,6 +161,14 @@ export default function Team({ role, myId, onChangePassword, onOpenActivity }: {
                 <b>{m.full_name || m.email}</b>
                 {m.user_id === myId && <span className="muted small"> (ви)</span>}
                 {m.full_name && <div className="muted small">{m.email}</div>}
+                {isOwner && m.role !== 'owner' && (
+                  <button className="link-btn small" onClick={() => setAccessFor(accessFor === m.user_id ? null : m.user_id)} aria-expanded={accessFor === m.user_id} title="Які запуски бачить учасник">
+                    Доступ: {accessSummary(m.access_years, m.access_launches)}
+                  </button>
+                )}
+                {!isOwner && m.user_id === myId && mine.limited && (
+                  <div className="muted small">Ваш доступ: {accessSummary(mine.years, mine.launches)}</div>
+                )}
                 {isOwner && (
                   <button className="link-btn small" onClick={() => onOpenActivity(m.user_id)} title="Відкрити журнал дій учасника">
                     {lastSeen.has(m.user_id) ? `Активність: ${ago(lastSeen.get(m.user_id)!)}` : 'Активності ще немає'}
@@ -167,16 +188,81 @@ export default function Team({ role, myId, onChangePassword, onOpenActivity }: {
               ) : (
                 <span className={'role-badge role-' + m.role}>{roleLabel(m.role)}</span>
               )}
+              {isOwner && accessFor === m.user_id && m.role !== 'owner' && (
+                <AccessEditor member={m} years={years} onClose={() => setAccessFor(null)} onSaved={() => { setAccessFor(null); load() }} />
+              )}
             </li>
           ))}
         </ul>
       </div>
 
       <div className="card muted small roles-help">
-        <b>Ролі:</b> Власник — керує командою та даними; Редактор — додає та змінює запуски; Перегляд — лише читає дашборд і таблицю та скачує звіти.{isOwner && ' Усі дії учасників фіксуються в «Журналі».'}
+        <b>Ролі:</b> Власник — керує командою та даними; Редактор — додає та змінює запуски; Перегляд — лише читає дашборд і таблицю та скачує звіти.{isOwner && ' Редактору й перегляду можна обмежити доступ роками запуску або номерами запусків — кнопка «Доступ» під іменем. Усі дії учасників фіксуються в «Журналі».'}
       </div>
 
       {creds && <CredentialsModal creds={creds} onClose={() => setCreds(null)} />}
+    </div>
+  )
+}
+
+function AccessEditor({ member, years, onClose, onSaved }: { member: Member; years: number[]; onClose: () => void; onSaved: () => void }) {
+  const had = (member.access_years?.length ?? 0) > 0 || (member.access_launches?.length ?? 0) > 0
+  const [some, setSome] = useState(had)
+  const [sel, setSel] = useState<number[]>(member.access_years ?? [])
+  const [text, setText] = useState((member.access_launches ?? []).join(', '))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const allYears = [...new Set([...years, ...sel])].sort((a, b) => a - b)
+  const who = member.full_name || member.email
+
+  async function save() {
+    setErr(null)
+    let y: number[] = []
+    let l: string[] = []
+    if (some) {
+      const p = parseLaunchList(text)
+      if (p.bad.length) return setErr(`Не розпізнано: ${p.bad.join(', ')}. Номер — як у колонці «№»: 12 або Т7.`)
+      y = [...sel].sort((a, b) => a - b)
+      l = p.ok
+      if (!y.length && !l.length) return setErr('Оберіть хоча б один рік або впишіть номери запусків.')
+    }
+    setBusy(true)
+    const { error } = await supabase.from('workspace_members')
+      .update({ access_years: y.length ? y : null, access_launches: l.length ? l : null }).eq('user_id', member.user_id)
+    setBusy(false)
+    if (error) setErr(error.message)
+    else onSaved()
+  }
+
+  return (
+    <div className="access-editor" role="group" aria-label={`Доступ: ${who}`}>
+      <div className="seg">
+        <button type="button" className={some ? '' : 'on'} aria-pressed={!some} onClick={() => setSome(false)}>Усі запуски</button>
+        <button type="button" className={some ? 'on' : ''} aria-pressed={some} onClick={() => setSome(true)}>Лише вибрані</button>
+      </div>
+      {some && (
+        <>
+          <fieldset className="access-years">
+            <legend className="muted small">Роки запуску</legend>
+            {allYears.map(y => (
+              <label key={y} className="access-year">
+                <input type="checkbox" checked={sel.includes(y)} onChange={e => setSel(s => (e.target.checked ? [...s, y] : s.filter(x => x !== y)))} />
+                {y}
+              </label>
+            ))}
+          </fieldset>
+          <label className="access-nums">
+            <span className="muted small">Номери запусків через кому — як у колонці «№»</span>
+            <input value={text} onChange={e => setText(e.target.value)} placeholder="Напр.: 12, 45, Т7" inputMode="text" autoComplete="off" />
+          </label>
+          <p className="muted small access-note">Видно запуски обраних років і запуски з переліку. Загальні витрати кабінетів і синхронізація всього простору учаснику з обмеженим доступом недоступні.</p>
+        </>
+      )}
+      {err && <div className="notice err">{err}</div>}
+      <div className="access-actions">
+        <button className="btn primary" disabled={busy} onClick={save}>{busy ? 'Збереження…' : 'Зберегти доступ'}</button>
+        <button className="btn ghost" onClick={onClose}>Скасувати</button>
+      </div>
     </div>
   )
 }
