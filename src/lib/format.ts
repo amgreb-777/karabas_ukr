@@ -1,6 +1,6 @@
 import type { Launch } from '../types'
 import { kyivDate } from './metaStatus'
-import { reservedOf, soldOf } from './tickets'
+import { fillOf, reservedOf, soldOf } from './tickets'
 import { accountFor } from './accounts'
 import { PAY_LABEL, payAmount, payState, type PaymentsConfig } from './payments'
 import { sourceLabel } from './sheets'
@@ -120,6 +120,8 @@ export function toCsv(rows: Launch[], pay?: PaymentsConfig): string {
     ['Квитків продано, шт', l => soldOf(l)],
     ['У реалізації, шт', l => (l.tickets_sold != null ? reservedOf(l) : null)],
     ['Разом у звіті, шт', l => l.tickets_sold],
+    ['Ємність залу, місць', l => l.hall_capacity ?? null],
+    ['% продано від ємності', l => { const f = fillOf(l); return f == null ? null : Math.round(f * 100) }],
     ['Примітка Meta', l => l.meta_comment],
     ...(pay ? [
       ['Оплата', l => (payState(l) === 'none' ? null : PAY_LABEL[payState(l)])],
