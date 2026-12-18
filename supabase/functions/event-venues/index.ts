@@ -1,6 +1,8 @@
 // Місце проведення для майбутніх запусків — зі сторінки події на karabas.com.
 //  • Джерело: заголовок сторінки «Назва 2026-12-18 19:00 (Зал, InStock)» для дати запуску,
-//    запасне — schema.org Event location.name.
+//    запасне — schema.org Event location (Place) на дату запуску або єдина подія сторінки.
+//  • Сторінка /tag=…: якщо місто запуску є серед подій — зал події на дату запуску; інакше (тур країною)
+//    усі події «дд.мм Місто — Зал; …», ємність — сума залів, якщо відомі всі.
 //  • Пише launches.venue (venue_source = 'site'), а якщо зал знайдено в довіднику venues
 //    (назва + місто) — ще venue_id і hall_capacity. Ручне місце (venue_source = 'manual') не чіпає.
 // Викликати можуть власник і редактори або pg_cron (x-cron-token).
@@ -33,26 +35,53 @@ export const norm = (s: string) => s.toLowerCase()
 
 const STATUS = /^(InStock|SoldOut|OutOfStock|PreOrder|PreSale|LimitedAvailability|Discontinued|OnlineOnly|InStoreOnly|BackOrder|(?:Event)?(?:Cancelled|Canceled|Rescheduled|Postponed|MovedOnline|Scheduled))$/i
 
+/** Події з даними schema.org на сторінці: кожна подія — окремий <script type="application/ld+json"> з location Place. */
+type PageEvent = { date: string; venue: string; city: string | null; url: string | null }
+const jstr = (s: string) => { try { return JSON.parse(`"${s}"`) as string } catch { return s } }
+export function pageEvents(html: string): PageEvent[] {
+  const out: PageEvent[] = []
+  for (const chunk of html.split(/<\/script>/i)) {
+    const loc = chunk.search(/"location"\s*:\s*\{/)
+    if (loc < 0 || !/"@type"\s*:\s*"Place"/.test(chunk)) continue
+    const date = chunk.match(/"startDate"\s*:\s*"(\d{4}-\d{2}-\d{2})/)?.[1]
+    const tail = chunk.slice(loc)
+    const name = tail.match(/"name"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1]
+    if (!date || !name) continue
+    const city = tail.match(/"addressLocality"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1]
+    const url = tail.match(/"@id"\s*:\s*"(https:\/\/[^"#]+)/)?.[1] ?? null
+    out.push({ date, venue: clean(jstr(name)).replace(/`/g, "'"), city: city ? clean(jstr(city)) : null, url })
+  }
+  // одна подія може повторюватися (кілька мов / блоків) — лишаємо унікальні дата + зал
+  const seen = new Set<string>()
+  return out.filter(e => { const k = `${e.date}|${norm(e.venue)}`; if (seen.has(k)) return false; seen.add(k); return true })
+}
+
+/** Перелік подій туру (schema.org ItemList) — лише посилання й дати, без залів. */
+export function listedEvents(html: string): { url: string; date: string }[] {
+  const out = new Map<string, string>()
+  for (const m of html.matchAll(/"@type"\s*:\s*"Event"\s*,\s*"@id"\s*:\s*"(https:\/\/[^"]+)"[^{}]*?"startDate"\s*:\s*"(\d{4}-\d{2}-\d{2})/g)) out.set(m[1], m[2])
+  return [...out].map(([url, date]) => ({ url, date }))
+}
+
 /** Місце проведення з HTML сторінки для дати запуску. */
-function venueFromPage(html: string, date: string): { venue: string | null; city: string | null; how: string } {
+function venueFromPage(html: string, date: string, city: string | null): { venue: string | null; city: string | null; how: string } {
   const plain = html.replace(/&nbsp;|&#160;/g, ' ')
-  // 1) «2026-12-18 19:00 (Зал, InStock)»
+  const evs = pageEvents(html)
+  const sameDay = evs.filter(e => e.date === date)
+  // 1) заголовок «Назва 2026-12-18 19:00 (Зал, InStock)» або «(Місто, Зал)»
   for (const m of plain.matchAll(/(\d{4}-\d{2}-\d{2}) \d{2}:\d{2} \(((?:[^()<>]|\([^()<>]*\)){2,200})\)/g)) {
     if (m[1] !== date) continue
-    const parts = m[2].split(',').map(s => s.trim())
+    const parts = m[2].split(',').map(s => s.trim()).filter(Boolean)
     while (parts.length > 1 && STATUS.test(parts[parts.length - 1])) parts.pop()
+    const cities = [city, ...sameDay.map(e => e.city)].filter(Boolean).map(c => norm(c!))
+    if (parts.length > 1 && cities.includes(norm(parts[0]))) parts.shift()
     const v = clean(parts.join(', '))
-    if (v) return { venue: v, city: null, how: 'title' }
+    if (v) return { venue: v, city: sameDay[0]?.city ?? null, how: 'title' }
   }
-  // 2) schema.org: "location":{"@type":"Place","name":"…","address":{…"addressLocality":"…"}}
-  const ld = [...plain.matchAll(/"startDate"\s*:\s*"(\d{4}-\d{2}-\d{2})[\s\S]{0,1500}?"location"\s*:\s*\{[\s\S]{0,80}?"name"\s*:\s*"((?:[^"\\]|\\.)+)"([\s\S]{0,400})/g)]
-  const pick = ld.find(m => m[1] === date) ?? (ld.length === 1 ? ld[0] : undefined)
-  if (pick) {
-    const city = pick[3].match(/"addressLocality"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1] ?? null
-    let name = pick[2]
-    try { name = JSON.parse(`"${name}"`) } catch { /* як є */ }
-    return { venue: clean(name), city: city ? clean(city) : null, how: 'ld+json' }
-  }
+  // 2) schema.org Event → location Place на дату запуску; якщо подія на сторінці одна — її зал
+  //    (заголовок сторінки буває з датою іншого сеансу)
+  const pick = sameDay[0] ?? (evs.length === 1 ? evs[0] : undefined)
+  if (pick) return { venue: pick.venue, city: pick.city, how: 'ld+json' }
   return { venue: null, city: null, how: 'none' }
 }
 
@@ -149,15 +178,38 @@ Deno.serve(async req => {
   const okUrl = (u: string | null): u is string => !!u && /^https:\/\/([a-z0-9-]+\.)?karabas\.(com|co|pl|de|ch|cz|dk|it|es)\//i.test(u.trim())
   const urls = [...new Set(todo.map(r => r.event_url).filter(okUrl).map(pageUrl))]
   const pages = new Map<string, string | { error: string }>()
-  for (let i = 0; i < urls.length; i += CONCURRENCY) {
-    await Promise.all(urls.slice(i, i + CONCURRENCY).map(async u => {
-      try {
-        const res = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': 'Mozilla/5.0 (karabas-launches)', 'Accept-Language': 'uk' } })
-        pages.set(u, res.ok ? await res.text() : { error: `HTTP ${res.status}` })
-        if (!res.ok) await res.body?.cancel().catch(() => {})
-      } catch (e) { pages.set(u, { error: (e as Error).name === 'TimeoutError' ? 'таймаут' : (e as Error).message }) }
-    }))
+  const fetchAll = async (list: string[]) => {
+    for (let i = 0; i < list.length; i += CONCURRENCY) {
+      await Promise.all(list.slice(i, i + CONCURRENCY).map(async u => {
+        try {
+          const res = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': 'Mozilla/5.0 (karabas-launches)', 'Accept-Language': 'uk' } })
+          pages.set(u, res.ok ? await res.text() : { error: `HTTP ${res.status}` })
+          if (!res.ok) await res.body?.cancel().catch(() => {})
+        } catch (e) { pages.set(u, { error: (e as Error).name === 'TimeoutError' ? 'таймаут' : (e as Error).message }) }
+      }))
+    }
   }
+  await fetchAll(urls)
+  // Тур (сторінка /tag=…): зали беремо з подій на сторінці; якщо там лише перелік посилань — відкриваємо кожну подію
+  const isTour = (u: string) => /\/tag=/i.test(u)
+  const MAX_TOUR = 25
+  const tourLinks = (html: string) => (pageEvents(html).length ? [] : listedEvents(html).slice(0, MAX_TOUR))
+  await fetchAll([...new Set(urls.filter(isTour).flatMap(u => {
+    const h = pages.get(u)
+    return typeof h === 'string' ? tourLinks(h).map(e => pageUrl(e.url)) : []
+  }))].filter(u => okUrl(u) && !pages.has(u)))
+  const tourEvents = (html: string): PageEvent[] => {
+    const evs = pageEvents(html)
+    if (evs.length) return evs
+    return tourLinks(html).flatMap(l => {
+      const h = pages.get(pageUrl(l.url))
+      if (typeof h !== 'string') return []
+      const e = pageEvents(h)
+      const hit = e.find(x => x.date === l.date) ?? (e.length === 1 ? e[0] : undefined)
+      return hit ? [{ ...hit, url: hit.url ?? l.url }] : []
+    })
+  }
+  const ddmm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`
 
   type Patch = { venue: string; venue_source: 'site'; venue_id: number | null; hall_capacity: number | null }
   const patches = new Map<number, Patch>()
@@ -170,7 +222,40 @@ Deno.serve(async req => {
       misses.push({ no, date: r.event_date, why: !r.event_url ? 'немає посилання' : page ? 'сторінка недоступна: ' + page.error : 'посилання не karabas' })
       continue
     }
-    const p = venueFromPage(page, r.event_date)
+    if (isTour(r.event_url!)) {
+      let evs = tourEvents(page).sort((a, b) => a.date.localeCompare(b.date))
+      // Місто запуску є серед подій (сторінка міста з кількома датами) — беремо подію на дату запуску;
+      // увесь тур — лише коли в рядку країна / «тур»
+      const inCity = r.city ? evs.filter(e => e.city && norm(e.city) === norm(r.city!)) : []
+      if (inCity.length) { const day = inCity.filter(e => e.date === r.event_date); evs = day.length ? day : inCity }
+      if (evs.length > 1 && evs.every(e => norm(e.venue) === norm(evs[0].venue) && norm(e.city ?? '') === norm(evs[0].city ?? ''))) evs = [evs[0]]
+      if (evs.length > 1) {
+        how.tour = (how.tour ?? 0) + 1
+        const halls = evs.map(e => matchVenue(byCity, e.venue, e.city).v)
+        for (const [i, e] of evs.entries()) if (!halls[i]) { const k = `${e.venue} · ${e.city ?? '?'}`; unmatched.set(k, (unmatched.get(k) ?? 0) + 1) }
+        const venue = evs.map(e => `${ddmm(e.date)} ${e.city ? e.city + ' — ' : ''}${e.venue}`).join('; ')
+        // Ємність туру — сума залів, лише якщо відомі всі
+        const cap = halls.every(h => h?.capacity) ? halls.reduce((s, h) => s + h!.capacity!, 0) : null
+        patches.set(r.id, { venue, venue_source: 'site', venue_id: null, hall_capacity: cap })
+        if (dry && samples.length < 60) samples.push({ no, city: r.city, tour: venue, events: evs.length, capacity: cap })
+        continue
+      }
+      if (evs.length === 1) {
+        // одна подія (або всі в тому самому залі) — як звичайна подія, але місто беремо з події (у рядку буває країна)
+        const e = evs[0]
+        how.tour1 = (how.tour1 ?? 0) + 1
+        const m = matchVenue(byCity, e.venue, e.city ?? r.city)
+        matchHow[m.how] = (matchHow[m.how] ?? 0) + 1
+        if (!m.v) { const k = `${e.venue} · ${e.city ?? '?'}`; unmatched.set(k, (unmatched.get(k) ?? 0) + 1) }
+        const venue = e.city && norm(e.city) !== norm(r.city ?? '') ? `${e.city} — ${e.venue}` : e.venue
+        patches.set(r.id, { venue, venue_source: 'site', venue_id: m.v?.id ?? null, hall_capacity: m.v?.capacity ?? null })
+        if (dry && samples.length < 60) samples.push({ no, city: r.city, tag: venue, hall: m.v ? `${m.v.name} · ${m.v.city} · ${m.v.capacity}` : null, match: m.how })
+        continue
+      }
+      misses.push({ no, date: r.event_date, why: 'на сторінці туру немає подій', url: r.event_url })
+      continue
+    }
+    const p = venueFromPage(page, r.event_date, r.city)
     how[p.how] = (how[p.how] ?? 0) + 1
     if (!p.venue) {
       misses.push({ no, date: r.event_date, why: 'немає місця на сторінці', url: r.event_url, title: page.match(/<title>([^<]{0,200})/i)?.[1] })

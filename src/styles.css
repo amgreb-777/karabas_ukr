@@ -535,6 +535,7 @@ th.num .th-btn { justify-content: flex-end; }
 .grid-table .end-plan > span:first-child .plan-tag { margin-left: 0; }
 .grid-table .tickets > span:first-child { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px 4px; }
 .grid-table .tickets .t-res, .grid-table .tickets .plan-tag { margin-left: 0; }
+.grid-table .tickets .t-pct { margin-left: 4px; }
 .grid-table .am-btn { padding: 0 6px; }
 .grid-table .c-pay small { white-space: nowrap; }
 .grid-table th.c-pay { padding: 10px 6px 10px 10px; font-size: 12.5px; }
@@ -576,6 +577,10 @@ th.num .th-btn { justify-content: flex-end; }
 .plan-tag.warn { background: var(--warning-bg); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .tickets { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .t-res { margin-left: 4px; font-size: 11px; color: var(--text-3); font-weight: 450; }
+/* % проданих від ємності залу; ≥ 100 % — зеленим */
+.t-pct { margin-left: 5px; font-size: 11px; font-weight: 600; color: var(--text-2); }
+.t-pct.full { color: var(--good); }
+.tickets .t-main { white-space: nowrap; }
 .plan-tag { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); border: 1px dashed var(--border-strong, var(--border)); }
 .pill { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 99px; border: 1px solid transparent;
   font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }

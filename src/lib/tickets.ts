@@ -16,6 +16,15 @@ export function soldOf(l: L): number | null {
   return l.tickets_detail?.sold ?? l.tickets_sold
 }
 
+/** Частка проданих квитків від ємності залу (0..1+); null — немає продажів або ємності. */
+export function fillOf(l: Pick<Launch, 'tickets_sold' | 'tickets_detail' | 'hall_capacity'>): number | null {
+  const sold = soldOf(l as L)
+  return sold != null && l.hall_capacity ? sold / l.hall_capacity : null
+}
+
+/** 0.574 → «57%», 0.004 → «<1%». */
+export const fmtPct = (x: number) => (x > 0 && x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`)
+
 /** Квитки «у реалізації» (ще не продані). */
 export function reservedOf(l: L): number {
   if (l.tickets_sold == null) return 0

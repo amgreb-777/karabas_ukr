@@ -10,7 +10,7 @@ import { sourceLabel } from './sheets'
 import { metaShort, showEnd } from './metaStatus'
 import { budgetOf } from '../components/InfoBar'
 import { fmtPay, fmtPayNative, invoicesOf, PAY_LABEL, payAmount, payState, paySums, type PaymentsConfig } from './payments'
-import { eventPerTicket, reservedOf, salesByEvent, soldOf, ticketTotals, type EventSales, type TicketTotals } from './tickets'
+import { eventPerTicket, fillOf, reservedOf, salesByEvent, soldOf, ticketTotals, type EventSales, type TicketTotals } from './tickets'
 
 export const BRAND = {
   accent: '#E8432E',
@@ -83,6 +83,8 @@ const XCOLS_BASE: XCol[] = [
   { h: 'Квитків продано', w: 11, kind: 'int', get: l => soldOf(l) },
   { h: 'У реалізації', w: 10, kind: 'int', get: l => (l.tickets_sold != null ? reservedOf(l) : null) },
   { h: 'Разом у звіті', w: 10, kind: 'int', get: l => l.tickets_sold },
+  { h: 'Ємність залу', w: 10, kind: 'int', get: l => l.hall_capacity ?? null },
+  { h: '% продано від ємності', w: 11, kind: 'int', get: l => { const f = fillOf(l); return f == null ? null : Math.round(f * 100) } },
   { h: 'Реклама на проданий квиток', w: 12, kind: 'usd', get: (l, ev) => (ev ? eventPerTicket(l, ev).perTicket : null) },
   { h: 'Запуск', w: 8, kind: 'bool', get: l => l.is_launched },
   { h: 'Звіт', w: 7, kind: 'bool', get: l => l.is_reported },
