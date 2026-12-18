@@ -580,6 +580,7 @@ th.num .th-btn { justify-content: flex-end; }
 /* % проданих від ємності залу; ≥ 100 % — зеленим */
 .t-pct { margin-left: 5px; font-size: 11px; font-weight: 600; color: var(--text-2); }
 .t-pct.full { color: var(--good); }
+.cap-x { display: block; font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
 .tickets .t-main { white-space: nowrap; }
 .plan-tag { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); border: 1px dashed var(--border-strong, var(--border)); }
 .pill { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 99px; border: 1px solid transparent;
