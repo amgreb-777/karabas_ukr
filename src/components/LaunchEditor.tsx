@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Launch, LaunchDraft, LaunchReport } from '../types'
+import type { Launch, LaunchDraft, LaunchReport, Venue } from '../types'
+import { supabase } from '../supabase'
 import { adsManagerUrl, campaignName, daysUntil, eventTimeSource, fmtDate, launchNo, TEATR_SOURCE, todayISO } from '../lib/format'
 import { Icon } from './Icon'
 import { REPORT_ACCEPT } from './ReportButton'
@@ -30,6 +31,10 @@ const EMPTY: LaunchDraft = {
   event_time_source: null,
   event_name: '',
   city: '',
+  venue: '',
+  venue_id: null,
+  venue_source: null,
+  hall_capacity: null,
   event_url: '',
   adset_id: '',
   ads_manager_url: '',
@@ -77,6 +82,23 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
   const pay = usePayments()
 
   useEffect(() => setF(initial), [initial])
+  // Зали міста з довідника — підказки для «Місця проведення» і ємність залу
+  const [halls, setHalls] = useState<Venue[]>([])
+  const cityKey = (f.city ?? '').trim()
+  useEffect(() => {
+    if (!cityKey) { setHalls([]); return }
+    let alive = true
+    const t = setTimeout(async () => {
+      const { data } = await supabase.from('venues').select('id, name, city, country, capacity').ilike('city', cityKey).order('name').limit(500)
+      if (alive) setHalls((data ?? []) as Venue[])
+    }, 250)
+    return () => { alive = false; clearTimeout(t) }
+  }, [cityKey])
+  /** Ввели місце вручну: якщо назва точно збігається із залом міста — підставляємо зал і його ємність. */
+  const setVenue = (v: string) => setF(p => {
+    const hit = halls.find(h => h.name.trim().toLowerCase() === v.trim().toLowerCase())
+    return { ...p, venue: v, venue_source: v.trim() ? 'manual' : null, venue_id: hit?.id ?? null, hall_capacity: hit ? hit.capacity : p.hall_capacity }
+  })
   const drawer = useRef<HTMLFormElement>(null)
   const dirtyRef = useRef(false)
   /** Закрити; незбережені зміни — лише після підтвердження (і мишею, і клавішею Escape) */
@@ -193,6 +215,14 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
               <label className="field span-2"><span>Назва події *</span><input required list="dl-events" {...txt('event_name')} /></label>
               <label className="field"><span>Тип РК</span><input list="dl-types" {...txt('campaign_type')} /></label>
               <label className="field"><span>Місто</span><input list="dl-cities" {...txt('city')} /></label>
+              <label className="field span-2"><span>Місце проведення {f.venue_source && f.venue && <em className="muted small">· {f.venue_source === 'site' ? 'з сайту' : 'вручну'}</em>}</span>
+                <input list="dl-venues" {...txt('venue')} placeholder={halls.length ? `${halls.length} залів міста в довіднику` : 'Палац культури …'}
+                  onChange={e => setVenue(e.target.value)} />
+              </label>
+              <label className="field"><span>Ємність залу</span>
+                <input type="number" min={1} step={1} inputMode="numeric" readOnly={ro} placeholder="місць"
+                  value={f.hall_capacity ?? ''} onChange={e => set('hall_capacity', e.target.value === '' ? null : Math.round(Number(e.target.value)))} />
+              </label>
               <label className="field"><span>Дата події {dleft !== null && dleft >= 0 && <em className="dleft">{dleft === 0 ? 'сьогодні' : `через ${dleft} дн`}</em>}</span><input {...date('event_date')} /></label>
               <label className="field"><span>Час події {f.event_time_source && f.event_time && <em className="muted small" title={eventTimeSource(f.event_time_source)}>· {SRC_SHORT[f.event_time_source] ?? f.event_time_source}</em>}</span>
                 <input {...txt('event_time')} placeholder="19:00" inputMode="numeric" title="Час початку; кілька сеансів — через кому: 12:00, 15:00"
@@ -298,6 +328,7 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
           )}
 
           <datalist id="dl-types">{suggestions.types.map(t => <option key={t} value={t} />)}</datalist>
+          <datalist id="dl-venues">{[...new Map(halls.map(h => [h.name, h])).values()].map(h => <option key={h.id} value={h.name}>{h.capacity ? `${h.capacity} місць` : ''}</option>)}</datalist>
           <datalist id="dl-cities">{suggestions.cities.map(t => <option key={t} value={t} />)}</datalist>
           <datalist id="dl-events">{suggestions.events.map(t => <option key={t} value={t} />)}</datalist>
           {err && <div className="notice err">{err}</div>}

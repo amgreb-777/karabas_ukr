@@ -29,3 +29,6 @@ alter table public.launches
   add column if not exists hall_capacity integer check (hall_capacity is null or hall_capacity > 0);
 
 create index if not exists launches_venue_id on public.launches (venue_id);
+
+-- Щоденне оновлення місць проведення майбутніх запусків зі сторінок karabas.com (функція event-venues)
+select cron.schedule('event-venues-daily', '11 7 * * *', $$ select private.call_fn('event-venues') $$);

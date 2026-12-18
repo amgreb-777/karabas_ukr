@@ -152,6 +152,7 @@ export const ACTIONS: Record<string, { label: string; group: ActionGroup; icon: 
   'sales.sync': { label: 'Оновлення продажів квитків', group: 'launches', icon: 'refresh' },
   'stats.refresh': { label: 'Оновлення графіків витрат по днях', group: 'launches', icon: 'refresh' },
   'event_time.sync': { label: 'Оновлення часу подій', group: 'launches', icon: 'refresh' },
+  'event_venue.sync': { label: 'Оновлення місць проведення', group: 'launches', icon: 'refresh' },
   'adset.pause': { label: 'Вимкнення групи в Meta', group: 'launches', icon: 'refresh' },
   'adset.activate': { label: 'Увімкнення групи в Meta', group: 'launches', icon: 'refresh' },
   'ad.pause': { label: 'Вимкнення оголошення в Meta', group: 'launches', icon: 'refresh' },
@@ -194,6 +195,10 @@ export const FIELD_LABELS: Record<string, string> = {
   event_time_source: 'Джерело часу події',
   event_name: 'Назва події',
   city: 'Місто',
+  venue: 'Місце проведення',
+  venue_id: 'Зал (довідник)',
+  venue_source: 'Джерело місця проведення',
+  hall_capacity: 'Ємність залу',
   event_url: 'URL події',
   adset_id: 'ID групи',
   ads_manager_url: 'Ads Manager',
@@ -230,6 +235,7 @@ export function fmtValue(field: string, v: unknown, currency?: string): string {
   // Журнал зберігає суми у валюті кабінету — показуємо їх як є, без перерахунку
   if (MONEY.has(field)) return fmtMoney(Number(v), currency ?? baseCurrency())
   if (field === 'event_time_source') return eventTimeSource(String(v))
+  if (field === 'venue_source') return v === 'site' ? 'сайт karabas.com' : v === 'manual' ? 'вручну' : String(v)
   if (field === 'pay_status') return PAY_LABEL[v as PayStatus] ?? String(v)
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v)
   return String(v)
@@ -311,6 +317,9 @@ export function describe(r: ActivityRow): string | null {
       const parts = [['sheet', 'з таблиці'], ['site', 'з сайту'], ['sales', 'зі звіту']].filter(([k]) => bs[k]).map(([k, t]) => `${t} ${bs[k]}`)
       return [`знайдено ${d.found}`, `оновлено ${d.updated ?? 0}`, parts.length ? parts.join(', ') : null, d.missing ? `без часу ${d.missing}` : null].filter(Boolean).join(' · ')
     }
+    case 'event_venue.sync':
+      if (d.found === undefined) return null
+      return [d.mode === 'cron' ? 'щоденне оновлення' : null, `знайдено ${d.found}`, `оновлено ${d.updated ?? 0}`, d.with_capacity !== undefined ? `з ємністю залу ${d.with_capacity}` : null, d.missing ? `без місця ${d.missing}` : null].filter(Boolean).join(' · ')
     case 'adset.pause':
     case 'adset.activate':
       return [d.adset_id ? `група ${d.adset_id}` : null, d.from || d.to ? `${d.from ?? '—'} → ${d.to ?? '—'}` : null].filter(Boolean).join(' · ') || null

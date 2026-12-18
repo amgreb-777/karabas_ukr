@@ -41,6 +41,13 @@ export interface Launch {
   event_time: string | null
   /** Звідки час: sheet — таблиця teatr.org, site — сторінка karabas.com, sales — звіт продажів, manual — вручну. */
   event_time_source: 'sheet' | 'site' | 'sales' | 'manual' | null
+  /** Місце проведення («Палац культури …»): з сайту karabas.com або вручну. */
+  venue?: string | null
+  /** Зал із довідника venues, якщо його знайдено за назвою й містом. */
+  venue_id?: number | null
+  venue_source?: 'site' | 'manual' | null
+  /** Ємність залу, місць: з довідника venues або вручну. */
+  hall_capacity?: number | null
   meta_comment: string | null
   /** Оплата за запуск (якщо оплати увімкнено в «Налаштуваннях»): ставка у валюті оплат; null — за замовчуванням. */
   pay_rate: number | null
@@ -81,6 +88,14 @@ export interface TicketSnapshot {
   /** cron — щодня о 9:00; manual — кнопка над таблицею; launch — кнопка в картці події */
   source: 'cron' | 'manual' | 'launch'
   taken_at: string
+}
+
+export interface Venue {
+  id: number
+  name: string
+  city: string
+  country: string | null
+  capacity: number | null
 }
 
 export type LaunchDraft = Partial<Omit<Launch, 'id' | 'created_at' | 'updated_at'>>

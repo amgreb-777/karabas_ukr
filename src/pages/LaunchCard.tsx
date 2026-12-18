@@ -189,7 +189,8 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
         <h1>{l.event_name ?? 'Без назви'}</h1>
         <div className="lc-sub">
           <span><Icon name="calendar" size={15} />{l.event_date ? `${weekday(l.event_date)}, ${fmtDate(l.event_date)}` : '—'}{l.event_time && <b className="etime-strong" title={`Час події ${eventTimeSource(l.event_time_source)}`}>{l.event_time}</b>}</span>
-          {l.city && <span>{l.city}</span>}
+          {(l.city || l.venue) && <span className="lc-place">{[l.city, l.venue].filter(Boolean).join(' · ')}
+            {l.hall_capacity ? <em className="lc-cap" title={l.venue_id ? 'Ємність залу з довідника місць проведення' : 'Ємність залу'}>{l.hall_capacity.toLocaleString('uk-UA')} місць</em> : null}</span>}
           <span className={'pill ' + (l.status === 'в показе' ? 'pill-on' : 'pill-off')}>{l.status}</span>
           {st && <span className="muted small">Meta: {META_STATUS[st] ?? st.toLowerCase()}</span>}
           {factStop && <span className="lc-stopped small" title="Останній день з показами цієї групи оголошень"><Icon name="pause" size={12} />зупинено {fmtDate(factStop)}</span>}

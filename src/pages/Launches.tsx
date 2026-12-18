@@ -204,7 +204,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       }
       if (flag === 'not_reported' && (r.is_reported || !r.is_launched || !needsReport(r))) return false
       if (terms.length) {
-        const hay = [launchNo(r), r.event_name, r.city, r.campaign_type, r.adset_id, r.note, r.event_url, urlKey(r.event_url), r.brief].join(' ').toLowerCase()
+        const hay = [launchNo(r), r.event_name, r.city, r.venue, r.campaign_type, r.adset_id, r.note, r.event_url, urlKey(r.event_url), r.brief].join(' ').toLowerCase()
         // Умови через кому — мають збігтися всі. Посилання шукаємо з нормалізацією
         // (мова, /order/, параметри, слеш, піддомен karabas.com), дату — за датою події.
         if (!terms.every(t => termMatches(t, hay, r.event_url, r.event_date))) return false

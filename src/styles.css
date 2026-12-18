@@ -951,6 +951,8 @@ a.card-link .icon { flex: none; }
 .lc-sub .lc-adset-btn { height: 28px; gap: 6px; }
 .lc-sub .lc-stopped { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lc-sub .lc-adset-btn.danger { border-color: color-mix(in srgb, var(--critical) 35%, var(--border)); }
+.lc-sub .lc-place { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lc-sub .lc-cap { font-style: normal; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; padding: 1px 8px; border-radius: 999px; background: var(--surface-2, color-mix(in srgb, var(--text) 6%, transparent)); font-size: .86em; }
 
 .lc-timeline { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 18px 16px 16px; position: relative; }
 .lc-tl { display: flex; flex-direction: column; gap: 3px; position: relative; padding-top: 22px; min-width: 0; }
