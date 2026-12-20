@@ -350,11 +350,6 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
               {adsetToggle.busy ? (adsetToggle.action === 'PAUSED' ? 'Вимикаю…' : 'Вмикаю…') : adsetToggle.action === 'PAUSED' ? 'Вимкнути адсет' : 'Увімкнути адсет'}
             </button>
           )}
-          {ads.length > 1 && (
-            <button className="btn" aria-pressed={allOpen} onClick={() => setOpenIds(allOpen ? new Set() : new Set(ads.map(a => a.id)))}>
-              {allOpen ? 'Згорнути всі' : 'Розгорнути всі'}
-            </button>
-          )}
           {hasAdset && (
             <button className="btn" onClick={onRefresh} disabled={syncing} aria-label="Оновити оголошення з Meta">
               <Icon name="refresh" className={syncing ? 'spin' : undefined} /><span className="hide-sm">Оновити</span>
@@ -395,6 +390,14 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
       )}
       {placements && <PlacementsBlock p={placements} />}
 
+      {ads.length > 1 && (
+        <div className="ad-list-head">
+          <span className="pl-title">Оголошення <span className="muted">· {ads.length}</span></span>
+          <button type="button" className="btn small" aria-pressed={allOpen} onClick={() => setOpenIds(allOpen ? new Set() : new Set(ads.map(a => a.id)))}>
+            {allOpen ? 'Згорнути всі' : 'Розгорнути всі'}
+          </button>
+        </div>
+      )}
       {ads.length > 0
         ? <div className="ad-list">{ads.map((a, k) => <AdCard key={a.id} ad={a} n={k + 1} best={a.id === bestId} open={openIds.has(a.id)} onToggle={() => toggle(a.id)} onSetStatus={onSetAdStatus} />)}</div>
         : !syncing && data && !data.error && <p className="muted">У групі немає оголошень.</p>}
