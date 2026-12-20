@@ -19,35 +19,45 @@ const tidy = (v: string) => v.replace('frequently_in', 'часто бувают�
 
 /** Місця розміщення групи: платформи й місця — увімкнені та виключені, як у Ads Manager. */
 function PlacementsBlock({ p }: { p: Placements }) {
+  const [open, setOpen] = useState(false)
   const live = p.platforms.filter(x => x.on)
   return (
-    <details className="ad-settings" open>
-      <summary>
-        Місця розміщення
-        <span className="muted"> · {p.advantage ? 'Advantage+, усі місця' : p.excludedCount ? `виключено ${p.excludedCount} з ${p.total}` : `усі ${p.total} увімкнено`}</span>
-      </summary>
+    <section className="ad-settings pl-block" aria-label="Місця розміщення">
+      <div className="pl-top">
+        <div className="pl-title">
+          Місця розміщення
+          <span className="muted"> · {p.advantage ? 'Advantage+, усі місця' : p.excludedCount ? `виключено ${p.excludedCount} з ${p.total}` : `усі ${p.total} увімкнено`}</span>
+        </div>
+        <button type="button" className="btn small ad-more" aria-expanded={open} aria-controls="pl-details" onClick={() => setOpen(o => !o)}>
+          {open ? 'Згорнути' : 'Подробиці'}<Icon name="arrowRight" size={13} className="ad-chev" />
+        </button>
+      </div>
       <div className="pl-plats" aria-label="Платформи">
         {p.platforms.map(x => (
           <span key={x.code} className={'pl-plat' + (x.on ? ' on' : '')}>
-            <Icon name={x.on ? 'check' : 'close'} />{x.label}
+            <Icon name={x.on ? 'check' : 'close'} />{x.label}<span className="sr-only">{x.on ? ' — увімкнено' : ' — вимкнено'}</span>
           </span>
         ))}
       </div>
-      {live.map(x => (
-        <div key={x.code} className="pl-group">
-          <div className="pl-head">{x.label} <span className="muted">· {x.included.length} з {x.included.length + x.excluded.length}</span></div>
-          <ul className="pl-list">
-            {x.included.map(n => <li key={'i' + n} className="on"><Icon name="check" />{n}</li>)}
-            {x.excluded.map(n => <li key={'e' + n} className="off" title="Виключено"><Icon name="close" />{n}</li>)}
-          </ul>
+      {open && (
+        <div id="pl-details" className="pl-details">
+          {live.map(x => (
+            <div key={x.code} className="pl-group">
+              <div className="pl-head">{x.label} <span className="muted">· {x.included.length} з {x.included.length + x.excluded.length}</span></div>
+              <ul className="pl-list">
+                {x.included.map(n => <li key={'i' + n} className="on"><Icon name="check" />{n}</li>)}
+                {x.excluded.map(n => <li key={'e' + n} className="off" title="Виключено"><Icon name="close" />{n}<span className="sr-only"> — виключено</span></li>)}
+              </ul>
+            </div>
+          ))}
+          <dl className="lc-dl">
+            <dt>Пристрої</dt><dd>{p.devices}</dd>
+            <dt>Операційні системи</dt><dd>{p.os ?? 'усі'}</dd>
+            {p.inventory && <><dt>Фільтр інвентарю</dt><dd>{p.inventory}</dd></>}
+          </dl>
         </div>
-      ))}
-      <dl className="lc-dl">
-        <dt>Пристрої</dt><dd>{p.devices}</dd>
-        <dt>Операційні системи</dt><dd>{p.os ?? 'усі'}</dd>
-        {p.inventory && <><dt>Фільтр інвентарю</dt><dd>{p.inventory}</dd></>}
-      </dl>
-    </details>
+      )}
+    </section>
   )
 }
 
