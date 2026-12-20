@@ -1146,12 +1146,17 @@ a.card-link .icon { flex: none; }
 .ad-kpis.gs-kpis { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .lc-sec-actions { align-items: center; }
 .lc-gst { font-size: 13px; }
+.ad-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: -4px; }
+@media (min-width: 701px) { .lc-ads .lc-sec-actions { flex-wrap: nowrap; } }
 .lc-sec-actions .lc-adset-btn { gap: 6px; }
 .lc-sec-actions .lc-adset-btn.danger { border-color: color-mix(in srgb, var(--critical) 35%, var(--border)); }
 @media (max-width: 700px) {
   .ad-kpis.gs-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
   .lc-ads .lc-sec-head { flex-direction: column; align-items: stretch; }
   .lc-ads .lc-sec-actions { justify-content: flex-start; }
+  .pl-top { flex-wrap: wrap; }
+  .pl-top > .pl-title { min-width: 0; }
+  .pl-top > .ad-more { flex: 1 1 100%; justify-content: center; }
 }
 .pl-plat { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 99px; font-size: 13px;
   border: 1px solid var(--border); color: var(--text-3); }
