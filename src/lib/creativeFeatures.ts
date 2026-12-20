@@ -38,6 +38,7 @@ const KNOWN: Record<string, [Group, string]> = {
   adapt_to_placement: ['advantage', 'Адаптація до місця розміщення'],
   music: ['advantage', 'Музика'],
   text_translation: ['advantage', 'Переклад тексту'],
+  advantage_plus_creative: ['advantage', 'Advantage+ креатив (загальний перемикач)'],
   standard_enhancements: ['advantage', 'Стандартні покращення'],
   carousel_to_video: ['advantage', 'Карусель у відео'],
   multi_photo_to_video: ['advantage', 'Фото у відео'],
@@ -53,6 +54,10 @@ const KNOWN: Record<string, [Group, string]> = {
   // Місця призначення
   local_store_extension: ['destination', 'Магазин'],
   dha_optimization: ['destination', 'Оптимізація місця призначення на сайті'],
+  product_browsing: ['destination', 'Перегляд товарів'],
+  // Інші
+  ads_with_benefits: ['other', 'Реклама з перевагами (ads with benefits)'],
+  pac_relaxation: ['other', 'Послаблення правил крео під місця розміщення (pac relaxation)'],
 }
 
 const FORMAT: Record<string, string> = {
