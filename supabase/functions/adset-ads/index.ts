@@ -222,7 +222,7 @@ function settings(a: Any, currency = 'USD'): [string, string][] {
   return rows.filter((r): r is [string, string] => typeof r[1] === 'string' && r[1] !== '')
 }
 
-const CREATIVE_FIELDS = 'id,name,title,body,object_type,thumbnail_url,image_url,image_hash,video_id,call_to_action_type,link_url,object_url,url_tags,object_story_spec,asset_feed_spec,effective_object_story_id,effective_instagram_media_id,instagram_permalink_url'
+const CREATIVE_FIELDS = 'id,name,title,body,object_type,thumbnail_url,image_url,image_hash,video_id,call_to_action_type,link_url,object_url,url_tags,object_story_spec,asset_feed_spec,degrees_of_freedom_spec,effective_object_story_id,effective_instagram_media_id,instagram_permalink_url'
 const AD_FIELDS = [
   'id', 'name', 'status', 'configured_status', 'effective_status', 'created_time', 'updated_time',
   'issues_info', 'ad_review_feedback', 'preview_shareable_link',
@@ -378,6 +378,9 @@ Deno.serve(async req => {
           media: media.slice(0, 12),
           post_link: post?.permalink_url ?? (c.effective_object_story_id ? `https://www.facebook.com/${c.effective_object_story_id}` : null),
           instagram_link: c.instagram_permalink_url ?? null,
+          // Покращення креативу (Advantage+ creative, інтерактивні формати тощо): сирі enroll_status, назви — на сайті
+          features: c.degrees_of_freedom_spec?.creative_features_spec ?? null,
+          formats: Array.isArray(c.asset_feed_spec?.ad_formats) ? c.asset_feed_spec.ad_formats : null,
           video_links: p.videos.map(v => vidInfo.get(v)?.permalink_url).filter(Boolean).map((u: string) => (u.startsWith('http') ? u : `https://www.facebook.com${u}`)),
         },
       }

@@ -1135,6 +1135,29 @@ a.card-link .icon { flex: none; }
 .ad-settings { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .ad-settings summary { cursor: pointer; font-weight: 600; }
 .ad-settings[open] summary { margin-bottom: 4px; }
+.ad-settings summary .muted { font-weight: 400; }
+.pl-plats { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-plat { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 99px; font-size: 13px;
+  border: 1px solid var(--border); color: var(--text-3); }
+.pl-plat.on { border-color: var(--border-strong); color: var(--text); font-weight: 600; }
+.pl-plat svg, .pl-list svg { width: 14px; height: 14px; flex: none; }
+.pl-plat.on svg, .pl-list .on svg { color: var(--good); }
+.pl-group { display: flex; flex-direction: column; gap: 6px; }
+.pl-head { font-size: 13px; font-weight: 600; }
+.pl-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 14px; }
+.pl-list li { display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; }
+.pl-list li.off { color: var(--text-3); text-decoration: line-through; }
+.pl-list li.off svg { color: var(--text-3); }
+.pl-group + .pl-group, .ad-settings .pl-group:first-of-type { margin-top: 2px; }
+.cf { display: flex; flex-direction: column; gap: 10px; }
+.cf-head { font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+.cf-head .muted { font-weight: 400; }
+.cf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cf-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; font-size: 13px;
+  background: var(--surface-2); color: var(--text-3); }
+.cf-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); opacity: .55; flex: none; }
+.cf-chip.on { color: var(--text); }
+.cf-chip.on i { background: var(--good); opacity: 1; }
 .ad-list { display: flex; flex-direction: column; gap: 12px; }
 .ad-card { display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 /* Згорнутий рядок: мініатюра, назва зі статусом, основні показники, кнопка «Подробиці» */
@@ -1465,3 +1488,4 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
   .access-editor .seg { align-self: stretch; }
   .access-nums { max-width: none; }
 }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
