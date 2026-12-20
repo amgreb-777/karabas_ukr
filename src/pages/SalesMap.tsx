@@ -262,7 +262,7 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
         <div>
           <h1>Мапа продажів і реклами</h1>
           <p className="muted">
-            Продажі квитків зі звітів Karabas і витрати на рекламу по {pack?.id === 'eu' ? 'містах і країнах Європи' : 'містах і областях України'}. Наведіть на місто чи {pack?.regionNoun.toLowerCase() ?? 'регіон'}, щоб побачити цифри; натисніть місто — його події.
+            Продажі квитків зі звітів Karabas і витрати на рекламу по {pack?.id === 'eu' ? 'містах і країнах Європи' : 'містах і областях України'}. Наведіть на місто чи {pack?.id === 'eu' ? 'країну' : 'область'}, щоб побачити цифри; натисніть місто — його події.
           </p>
         </div>
         <button type="button" className="btn small" onClick={exportCsv} disabled={!cityAgg.size}><Icon name="download" size={15} /> CSV по містах</button>

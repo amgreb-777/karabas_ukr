@@ -182,7 +182,8 @@ export default function GeoMap(p: Props) {
     return out
   }, [pts, labelCount, s, p.selectedCity])
 
-  const radius = (size: number) => (R_MIN + Math.sqrt(Math.max(0, size)) * (R_MAX - R_MIN)) / s
+  // Поки курси НБУ не завантажені, суми можуть бути NaN — коло мінімального розміру
+  const radius = (size: number) => (R_MIN + Math.sqrt(Number.isFinite(size) ? Math.max(0, size) : 0) * (R_MAX - R_MIN)) / s
 
   return (
     <div className="geo-map" ref={wrap}>
