@@ -289,12 +289,25 @@ function AdCard({ ad, n, best, open, onToggle, onSetStatus }: {
 }
 
 /** Розділ картки: налаштування групи оголошень і кожне оголошення з крео. */
-export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, onSetAdStatus }: {
+const ADSET_STATUS: Record<string, [string, 'on' | 'off' | 'warn']> = {
+  ACTIVE: ['активна', 'on'], IN_PROCESS: ['обробляється', 'on'], PENDING_REVIEW: ['на перевірці', 'on'], PREAPPROVED: ['попередньо схвалена', 'on'],
+  PAUSED: ['вимкнена', 'off'], CAMPAIGN_PAUSED: ['кампанія на паузі', 'off'], ARCHIVED: ['в архіві', 'off'], DELETED: ['видалена', 'off'],
+  WITH_ISSUES: ['з помилками', 'warn'], DISAPPROVED: ['відхилена', 'warn'], PENDING_BILLING_INFO: ['чекає оплати', 'warn'],
+}
+
+/** Перемикач групи в Meta: дія, яку зробить кнопка, і обробник (підтвердження — у картці запуску). */
+export interface AdsetToggle { action: 'PAUSED' | 'ACTIVE'; busy: boolean; disabled?: boolean; onClick: () => void }
+
+export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, onSetAdStatus, adsetStatus, adsetToggle }: {
   data: LaunchAds | null
   syncing: boolean
   error: string | null
   hasAdset: boolean
   onRefresh: () => void
+  /** Статус групи в Meta (effective_status) */
+  adsetStatus?: string | null
+  /** Лише для власника й редакторів: вимкнути / увімкнути групу в Meta */
+  adsetToggle?: AdsetToggle | null
   /** Лише для власника й редакторів: вимкнути / увімкнути оголошення в Meta */
   onSetAdStatus?: SetAdStatus
 }) {
@@ -310,6 +323,12 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
   const toggle = (id: string) => setOpenIds(prev => { const n = new Set(prev); if (!n.delete(id)) n.add(id); return n })
   // Найдешевша покупка — лише коли є з чим порівнювати (хоча б два оголошення з покупками)
   const priced = ads.filter(a => a.stats && a.stats.purchases > 0)
+  // Результати всієї групи — сума за всі оголошення
+  const tot = ads.reduce((t, a) => (a.stats ? { spend: t.spend + a.stats.spend, purchases: t.purchases + a.stats.purchases, impressions: t.impressions + a.stats.impressions, clicks: t.clicks + a.stats.link_clicks, n: t.n + 1 } : t),
+    { spend: 0, purchases: 0, impressions: 0, clicks: 0, n: 0 })
+  const [setOpen, setSetOpen] = useState(false)
+  const gst = adsetStatus ?? set?.effective_status ?? null
+  const [gLabel, gTone] = gst ? ADSET_STATUS[gst] ?? [gst.toLowerCase(), 'off' as const] : [null, 'off' as const]
   const bestId = priced.length > 1 ? priced.reduce((b, a) => (a.stats!.spend / a.stats!.purchases < b.stats!.spend / b.stats!.purchases ? a : b)).id : null
   return (
     <section className="card lc-section lc-ads">
@@ -322,6 +341,15 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
           </p>
         </div>
         <div className="lc-sec-actions">
+          {gLabel && <span className={'meta-st lc-gst ' + gTone} title="Статус групи оголошень у Meta">Група: {gLabel}</span>}
+          {adsetToggle && (
+            <button type="button" className={'btn lc-adset-btn' + (adsetToggle.action === 'PAUSED' ? ' danger' : '')} onClick={adsetToggle.onClick}
+              disabled={adsetToggle.busy || adsetToggle.disabled}
+              title={adsetToggle.action === 'PAUSED' ? 'Зупинити покази цієї групи оголошень у Meta' : 'Відновити покази цієї групи оголошень у Meta'}>
+              <Icon name={adsetToggle.busy ? 'refresh' : adsetToggle.action === 'PAUSED' ? 'pause' : 'play'} size={15} className={adsetToggle.busy ? 'spin' : undefined} />
+              {adsetToggle.busy ? (adsetToggle.action === 'PAUSED' ? 'Вимикаю…' : 'Вмикаю…') : adsetToggle.action === 'PAUSED' ? 'Вимкнути адсет' : 'Увімкнути адсет'}
+            </button>
+          )}
           {ads.length > 1 && (
             <button className="btn" aria-pressed={allOpen} onClick={() => setOpenIds(allOpen ? new Set() : new Set(ads.map(a => a.id)))}>
               {allOpen ? 'Згорнути всі' : 'Розгорнути всі'}
@@ -336,15 +364,34 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
       </div>
       {(error || data?.error) && <div className="notice err">{error ?? data?.error}</div>}
 
-      {setRows.length > 0 && (
-        <details className="ad-settings" open>
-          <summary>Налаштування групи оголошень</summary>
-          <dl className="lc-dl">
-            {setRows.map(([k, v]) => (
-              <Fragment key={k}><dt>{k}</dt><dd>{tidy(v)}</dd></Fragment>
-            ))}
-          </dl>
-        </details>
+      {set && (
+        <section className="ad-settings pl-block" aria-label="Налаштування групи оголошень">
+          <div className="gs-top">
+            <div className="pl-title">Налаштування групи оголошень{tot.n > 0 && <span className="muted"> · результати за весь час</span>}</div>
+            {tot.n > 0 && (
+              <dl className="ad-kpis gs-kpis">
+                <div><dt>Витрачено</dt><dd>{fmtMoneyCents(tot.spend)}</dd></div>
+                <div><dt>Покупки</dt><dd>{fmtNum(tot.purchases)}</dd></div>
+                <div><dt>Ціна покупки</dt><dd>{tot.purchases > 0 ? fmtMoneyCents(tot.spend / tot.purchases) : '—'}</dd></div>
+                <div><dt>CTR</dt><dd>{tot.impressions > 0 ? `${fmtNum((tot.clicks / tot.impressions) * 100, 2)}%` : '—'}</dd></div>
+                <div><dt>CPM</dt><dd>{tot.impressions > 0 ? fmtMoneyCents((tot.spend / tot.impressions) * 1000) : '—'}</dd></div>
+                <div><dt>Ціна кліку</dt><dd>{tot.clicks > 0 ? fmtMoneyCents(tot.spend / tot.clicks) : '—'}</dd></div>
+              </dl>
+            )}
+            {setRows.length > 0 && (
+              <button type="button" className="btn small ad-more" aria-expanded={setOpen} aria-controls="gs-details" onClick={() => setSetOpen(o => !o)}>
+                {setOpen ? 'Згорнути' : 'Подробиці'}<Icon name="arrowRight" size={13} className="ad-chev" />
+              </button>
+            )}
+          </div>
+          {setOpen && setRows.length > 0 && (
+            <dl className="lc-dl" id="gs-details">
+              {setRows.map(([k, v]) => (
+                <Fragment key={k}><dt>{k}</dt><dd>{tidy(v)}</dd></Fragment>
+              ))}
+            </dl>
+          )}
+        </section>
       )}
       {placements && <PlacementsBlock p={placements} />}
 
