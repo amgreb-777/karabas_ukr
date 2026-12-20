@@ -1,5 +1,5 @@
 // Офіційні курси НБУ → таблиця fx_rates (гривень за 1 одиницю валюти на дату).
-// Валюти: USD, EUR, PLN і валюти всіх кабінетів із «Налаштувань» (крім UAH).
+// Валюти: USD, EUR, PLN, CHF, GBP, CZK, DKK і валюти всіх кабінетів із «Налаштувань» (крім UAH).
 // Тіло: {} — останні 14 днів (будь-який учасник простору);
 //       { "from": "2023-01-01", "to"?: "YYYY-MM-DD" } — дозавантажити історію (лише власник);
 //       { "cron": true } з x-cron-token — щоденне оновлення з pg_cron.
@@ -14,7 +14,8 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
-const BASE_CODES = ['USD', 'EUR', 'PLN']
+// CHF, GBP, CZK, DKK — валюти європейських звітів продажів
+const BASE_CODES = ['USD', 'EUR', 'PLN', 'CHF', 'GBP', 'CZK', 'DKK']
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
 const kyivDay = (days = 0) => new Date(Date.now() + days * 86400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })

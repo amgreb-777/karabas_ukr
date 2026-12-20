@@ -26,7 +26,7 @@ const UA_HEART = (viewBox: string) =>
 const dataUri = (svg: string) => 'data:image/svg+xml,' + encodeURIComponent(svg)
 
 /** Простір визначаємо за проєктом Supabase: європейський — серце з потиску рук, український — синьо-жовте серце. */
-const isEU = supabaseUrl.includes('ghcctkjaruwigwozimym')
+export const isEU = supabaseUrl.includes('ghcctkjaruwigwozimym')
 export const brandLogo = dataUri(isEU ? HEART('282 334 516 420') : UA_HEART('160 245 640 510'))
 const brandFavicon = dataUri(isEU ? HEART('280 284 520 520') : UA_HEART('160 240 640 640'))
 
