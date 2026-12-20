@@ -1,7 +1,8 @@
 // Пошук координат міста за назвою з бази (українською, російською чи латиницею)
 // у довіднику населених пунктів GeoNames (назви латиницею, різні транслітерації).
 
-export type Place = [name: string, lat: number, lng: number, pop: number]
+/** [назва, широта, довгота, населення, код регіону (країни), якщо відомий] */
+export type Place = [name: string, lat: number, lng: number, pop: number, region?: string]
 export interface Region {
   id: string
   name: string
@@ -94,6 +95,16 @@ const bboxArea = (r: Region) => {
 }
 
 /** Регіон, у якому лежить точка; менші регіони (міста Київ, Севастополь) перевіряються першими. */
+/** Найближчий регіон для точки на узбережжі, що випала за спрощений контур. */
+function nearestRegion(x: number, y: number, regions: Region[], max = 8): string | null {
+  let best: string | null = null, bd = max * max
+  for (const r of regions) for (const ring of r.rings) for (const [px, py] of ring) {
+    const d = (px - x) ** 2 + (py - y) ** 2
+    if (d < bd) { bd = d; best = r.id }
+  }
+  return best
+}
+
 export function regionAt(x: number, y: number, regions: Region[]): string | null {
   for (const r of regions) if (inRings(x, y, r.rings)) return r.id
   return null
@@ -175,6 +186,7 @@ export function createMatcher(o: MatcherOptions) {
       const region = hint ? regionByHint(hint) : undefined
       const alias = o.aliases?.[normCity(label)]
       let lat: number | null = null, lng: number | null = null
+      let known: string | undefined
       if (Array.isArray(alias)) [lat, lng] = alias
       else {
         const want = alias ?? label
@@ -191,15 +203,18 @@ export function createMatcher(o: MatcherOptions) {
           if (inside.length) cands = inside
         }
         const best = cands.reduce<Place | null>((b, p) => (!b || p[3] > b[3] ? p : b), null)
-        if (best) [lat, lng] = [best[1], best[2]]
+        if (best) { [lat, lng] = [best[1], best[2]]; known = best[4] }
       }
       if (lat != null && lng != null) {
         const [x, y] = project(lat, lng)
-        const cap = label.charAt(0).toUpperCase() + label.slice(1)
-        let reg = regionAt(x, y, ordered)
+        // «КРИВИЙ РІГ», «milano» → «Кривий Ріг», «Milano»
+        const cap = label === label.toUpperCase() || label === label.toLowerCase()
+          ? label.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
+          : label.charAt(0).toUpperCase() + label.slice(1)
+        let reg = known && o.regions.some(q => q.id === known) ? known : regionAt(x, y, ordered) ?? nearestRegion(x, y, o.regions)
         const r = reg ? o.regions.find(q => q.id === reg) : undefined
         if (r?.parent && !r.cityKeys?.includes(normCity(label))) reg = r.parent
-        res = { key: normCity(label), label: cap, lat, lng, x, y, region: reg }
+        res = { key: `${lat.toFixed(2)},${lng.toFixed(2)}`, label: cap, lat, lng, x, y, region: reg }
       }
     }
     cache.set(key, res)

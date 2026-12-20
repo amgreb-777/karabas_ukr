@@ -1630,3 +1630,4 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
   .sm-credits { margin-left: 0; }
   .geo-svg { max-height: none; }
 }
+.sm-warn { display: block; color: var(--warning); }

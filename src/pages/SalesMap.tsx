@@ -63,14 +63,25 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
 
   useEffect(() => { loadGeoPack(isEU).then(setPack, e => setPackError(String(e?.message ?? e))) }, [])
   // Виручка в гривнях — для іншої валюти показу потрібні курси НБУ
-  useEffect(() => { if (cur !== 'UAH' && !ratesLoaded()) loadRates().catch(() => {}) }, [cur])
+  // Звіти продажів бувають у PLN, CHF, EUR… — курси потрібні завжди, коли валюта звіту інша
+  useEffect(() => { if (!ratesLoaded()) loadRates().catch(() => {}) }, [cur])
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch { /* приватний режим */ } }, [f])
 
   const set = <K extends keyof MapFilter>(k: K, v: MapFilter[K]) => setF(prev => ({ ...prev, [k]: v }))
 
   const parts = useMemo(() => {
     void money
-    return pack ? rows.flatMap(l => launchParts(l, pack.match)) : []
+    if (!pack) return []
+    const list = rows.flatMap(l => launchParts(l, pack.match))
+    // Одне місто різними написаннями (Kraków / Krakow / Краків) — одна точка з найчастішою назвою
+    const votes = new Map<string, Map<string, number>>()
+    for (const p of list) if (p.hit) {
+      let m = votes.get(p.hit.key)
+      if (!m) votes.set(p.hit.key, (m = new Map()))
+      m.set(p.hit.label, (m.get(p.hit.label) ?? 0) + 1)
+    }
+    const best = new Map([...votes].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]]))
+    return list.map(p => (p.hit && best.get(p.hit.key) !== p.hit.label ? { ...p, hit: { ...p.hit, label: best.get(p.hit.key)! } } : p))
   }, [rows, pack, money])
 
   const regionName = useMemo(() => new Map((pack?.regions ?? []).map(r => [r.id, r.name])), [pack])
@@ -237,7 +248,13 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
   }
 
   const nFilters = filterCount(f)
-  const revenuePending = cur !== 'UAH' && !ratesLoaded()
+  const revenuePending = !ratesLoaded() && filtered.some(p => p.noRate || (p.revenue == null && p.sold))
+  // Події, виручку яких не пораховано: немає курсу НБУ для валюти звіту
+  const noRate = useMemo(() => {
+    const m = new Map<string, Set<string>>()
+    for (const p of filtered) if (p.noRate && p.salesKey) { let s = m.get(p.noRate); if (!s) m.set(p.noRate, (s = new Set())); s.add(p.salesKey) }
+    return [...m].map(([c, s]) => `${c} — ${s.size}`).join(', ')
+  }, [filtered])
 
   return (
     <div className="page sales-map">
@@ -323,7 +340,7 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
       <div className="kpis sm-kpis">
         <div className="kpi card"><span className="kpi-label">Витрати на рекламу</span><span className="kpi-value">{fmtMoney(total.spend)}</span><span className="kpi-sub">{fmtNum(total.launches)} запусків · на мапі {fmtMoney(placedTotal.spend)}</span></div>
         <div className="kpi card"><span className="kpi-label">Продано квитків</span><span className="kpi-value">{fmtNum(total.sold)}</span><span className="kpi-sub">{fmtNum(total.events)} подій{total.reserved ? ` · у реалізації ${fmtNum(total.reserved)}` : ''}</span></div>
-        <div className="kpi card"><span className="kpi-label">Виручка з квитків</span><span className="kpi-value">{revenuePending ? '…' : fmtMoney(total.revenue)}</span><span className="kpi-sub">ROAS {fmtRoas(metricValue(total, 'roas'))} · на квиток {fmtMetric('cpt', metricValue(total, 'cpt'))}</span></div>
+        <div className="kpi card"><span className="kpi-label">Виручка з квитків</span><span className="kpi-value">{revenuePending ? '…' : fmtMoney(total.revenue)}</span><span className="kpi-sub">ROAS {fmtRoas(metricValue(total, 'roas'))} · на квиток {fmtMetric('cpt', metricValue(total, 'cpt'))}</span>{noRate && ratesLoaded() && <span className="kpi-sub sm-warn" title="Виручку цих подій не враховано в сумі та ROAS: немає курсу НБУ для валюти звіту">Без курсу: {noRate}</span>}</div>
       </div>
 
       {packError ? (

@@ -37,6 +37,8 @@ export interface Part {
   reserved: number
   /** Виручка у валюті показу (null — немає звіту або курсу) */
   revenue: number | null
+  /** Валюта звіту, для якої немає курсу НБУ (виручку не пораховано) */
+  noRate?: string
   /** Частка витрат запуску (у валюті показу) */
   spend: number
   /** Ключ продажів події в місті — для обліку квитків один раз */
@@ -82,6 +84,7 @@ export function launchParts(l: Launch, match: (c: string | null | undefined) => 
         sold: g.sold,
         reserved: g.reserved,
         revenue: isNaN(rev) ? null : rev,
+        ...(isNaN(rev) && g.sum ? { noRate: cur } : {}),
         spend: spent * share,
         salesKey: ek + '@' + g.city.toLowerCase(),
       }
@@ -89,9 +92,11 @@ export function launchParts(l: Launch, match: (c: string | null | undefined) => 
   }
   const sold = soldOf(l)
   let revenue: number | null = null
+  let noRate: string | undefined
   if (sold != null && det?.sum != null) {
     const r = convert(num(det.sum), cur, l.event_date, disp)
     revenue = isNaN(r) ? null : r
+    if (isNaN(r) && num(det.sum)) noRate = cur
   }
   return [{
     launch: l,
@@ -102,6 +107,7 @@ export function launchParts(l: Launch, match: (c: string | null | undefined) => 
     sold,
     reserved: reservedOf(l),
     revenue,
+    ...(noRate ? { noRate } : {}),
     spend: spent,
     salesKey: sold != null ? eventKey(l) + '@' + (l.city ?? '').toLowerCase() : null,
   }]
