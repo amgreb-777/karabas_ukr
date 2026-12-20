@@ -414,7 +414,8 @@ export default function LaunchCard({ launch, allLaunches, loading, reports, canE
       </section>
 
       <AdsetAds data={card.ads} syncing={card.adsSyncing} error={card.adsErr} hasAdset={!!l.adset_id} onRefresh={card.refreshAds}
-        onSetAdStatus={canEdit ? async (adId, status) => { const now = await card.setAdStatus(adId, status); onChanged?.(); return now } : undefined} />
+        onSetAdStatus={canEdit ? async (adId, status) => { const now = await card.setAdStatus(adId, status); onChanged?.(); return now } : undefined}
+        adsetStatus={st} adsetToggle={toggle ? { action: toggle, busy: switching, disabled: card.syncing, onClick: switchAdset } : null} />
 
       <div className="lc-grid">
         <Collapsible title="Дані запуску" summary={[
