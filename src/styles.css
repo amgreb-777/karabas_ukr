@@ -1137,6 +1137,11 @@ a.card-link .icon { flex: none; }
 .ad-settings[open] summary { margin-bottom: 4px; }
 .ad-settings summary .muted { font-weight: 400; }
 .pl-plats { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pl-title { font-weight: 600; }
+.pl-title .muted { font-weight: 400; white-space: nowrap; }
+.pl-block .ad-more[aria-expanded="true"] .ad-chev { transform: rotate(90deg); }
+.pl-details { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
 .pl-plat { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 99px; font-size: 13px;
   border: 1px solid var(--border); color: var(--text-3); }
 .pl-plat.on { border-color: var(--border-strong); color: var(--text); font-weight: 600; }
