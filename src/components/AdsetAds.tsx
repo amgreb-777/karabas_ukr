@@ -2,6 +2,8 @@ import { Fragment, useState } from 'react'
 import type { AdItem, AdMedia, LaunchAds } from '../lib/launchCard'
 import { fmtDateTime, fmtNum, fmtMoneyCents } from '../lib/format'
 import { Icon } from './Icon'
+import { placementsOf, type Placements } from '../lib/placements'
+import { creativeFeatures, formatLabel } from '../lib/creativeFeatures'
 
 const AD_STATUS: Record<string, [string, 'on' | 'off' | 'warn']> = {
   ACTIVE: ['активне', 'on'], IN_PROCESS: ['обробляється', 'on'], PENDING_REVIEW: ['на перевірці', 'on'],
@@ -14,6 +16,63 @@ const TYPE: Record<AdItem['creative']['type'], string> = {
 }
 // Те, що сервер не переклав
 const tidy = (v: string) => v.replace('frequently_in', 'часто бувають')
+
+/** Місця розміщення групи: платформи й місця — увімкнені та виключені, як у Ads Manager. */
+function PlacementsBlock({ p }: { p: Placements }) {
+  const live = p.platforms.filter(x => x.on)
+  return (
+    <details className="ad-settings" open>
+      <summary>
+        Місця розміщення
+        <span className="muted"> · {p.advantage ? 'Advantage+, усі місця' : p.excludedCount ? `виключено ${p.excludedCount} з ${p.total}` : `усі ${p.total} увімкнено`}</span>
+      </summary>
+      <div className="pl-plats" aria-label="Платформи">
+        {p.platforms.map(x => (
+          <span key={x.code} className={'pl-plat' + (x.on ? ' on' : '')}>
+            <Icon name={x.on ? 'check' : 'close'} />{x.label}
+          </span>
+        ))}
+      </div>
+      {live.map(x => (
+        <div key={x.code} className="pl-group">
+          <div className="pl-head">{x.label} <span className="muted">· {x.included.length} з {x.included.length + x.excluded.length}</span></div>
+          <ul className="pl-list">
+            {x.included.map(n => <li key={'i' + n} className="on"><Icon name="check" />{n}</li>)}
+            {x.excluded.map(n => <li key={'e' + n} className="off" title="Виключено"><Icon name="close" />{n}</li>)}
+          </ul>
+        </div>
+      ))}
+      <dl className="lc-dl">
+        <dt>Пристрої</dt><dd>{p.devices}</dd>
+        <dt>Операційні системи</dt><dd>{p.os ?? 'усі'}</dd>
+        {p.inventory && <><dt>Фільтр інвентарю</dt><dd>{p.inventory}</dd></>}
+      </dl>
+    </details>
+  )
+}
+
+/** Покращення креативу групами, як в Ads Manager: зелена крапка — увімкнено, сіра — вимкнено. */
+function Features({ c }: { c: AdItem['creative'] }) {
+  if (c.features === undefined) return <p className="muted small">Натисніть «Оновити», щоб завантажити покращення креативу з Meta.</p>
+  const groups = creativeFeatures(c.features)
+  if (!groups.length) return <p className="muted small">Meta не повернула налаштувань покращень для цього креативу.</p>
+  return (
+    <div className="cf">
+      {groups.map(g => (
+        <div key={g.group} className="cf-group">
+          <div className="cf-head">{g.label} <span className="muted">({g.items.filter(i => i.on).length}/{g.items.length})</span></div>
+          <div className="cf-chips">
+            {g.items.map(i => (
+              <span key={i.key} className={'cf-chip' + (i.on ? ' on' : '')} title={`${i.on ? 'Увімкнено' : 'Вимкнено'} · ${i.key}`}>
+                <i aria-hidden="true" />{i.label}<span className="sr-only">{i.on ? ' — увімкнено' : ' — вимкнено'}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 function statusChip(st: string | null) {
   if (!st) return null
@@ -192,6 +251,11 @@ function AdCard({ ad, n, best, open, onToggle, onSetStatus }: {
               <Rows label="Кнопка" items={c.ctas} />
               {c.url_tags && <Rows label="UTM-мітки" items={[c.url_tags]} render={u => <code className="ad-code">{u}</code>} />}
               <Rows label="Відео" items={c.video_links} render={link} />
+              {c.formats?.length ? <Rows label="Варіанти формату" items={[c.formats.map(formatLabel).join(', ')]} /> : null}
+              <div className="ad-row">
+                <span className="ad-label">Покращення</span>
+                <div className="ad-vals"><Features c={c} /></div>
+              </div>
               <div className="ad-row">
                 <span className="ad-label">Крео</span>
                 <div className="ad-vals"><div>{TYPE[c.type]}{c.name ? <span className="muted"> · {c.name}</span> : null}</div></div>
@@ -227,6 +291,9 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
   const ads = data?.ads ?? []
   const live = ads.filter(a => a.effective_status === 'ACTIVE').length
   const set = data?.adset
+  const placements = set ? placementsOf(set.raw) : null
+  // Плейсменти й пристрої показує окремий блок
+  const setRows = set ? set.settings.filter(([k]) => !placements || (k !== 'Плейсменти' && k !== 'Пристрої')) : []
   // Усі оголошення спершу згорнуті; кнопка в заголовку розгортає / згортає всі разом
   const [openIds, setOpenIds] = useState<Set<string>>(new Set())
   const allOpen = ads.length > 0 && ads.every(a => openIds.has(a.id))
@@ -259,16 +326,17 @@ export default function AdsetAds({ data, syncing, error, hasAdset, onRefresh, on
       </div>
       {(error || data?.error) && <div className="notice err">{error ?? data?.error}</div>}
 
-      {set && set.settings.length > 0 && (
+      {setRows.length > 0 && (
         <details className="ad-settings" open>
           <summary>Налаштування групи оголошень</summary>
           <dl className="lc-dl">
-            {set.settings.map(([k, v]) => (
+            {setRows.map(([k, v]) => (
               <Fragment key={k}><dt>{k}</dt><dd>{tidy(v)}</dd></Fragment>
             ))}
           </dl>
         </details>
       )}
+      {placements && <PlacementsBlock p={placements} />}
 
       {ads.length > 0
         ? <div className="ad-list">{ads.map((a, k) => <AdCard key={a.id} ad={a} n={k + 1} best={a.id === bestId} open={openIds.has(a.id)} onToggle={() => toggle(a.id)} onSetStatus={onSetAdStatus} />)}</div>

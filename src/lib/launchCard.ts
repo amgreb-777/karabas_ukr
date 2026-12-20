@@ -65,6 +65,9 @@ export interface AdItem {
     post_link: string | null
     instagram_link: string | null
     video_links: string[]
+    /** Покращення креативу Meta (creative_features_spec); undefined — дані завантажено до появи цього поля. */
+    features?: Record<string, unknown> | null
+    formats?: string[] | null
   }
 }
 
