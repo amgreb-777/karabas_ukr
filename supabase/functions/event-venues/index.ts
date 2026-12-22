@@ -4,7 +4,8 @@
 //  • Сторінка /tag=…: якщо місто запуску є серед подій — зал події на дату запуску; інакше (тур країною)
 //    усі події «дд.мм Місто — Зал; …», ємність — сума залів, якщо відомі всі.
 //  • Пише launches.venue (venue_source = 'site'), а якщо зал знайдено в довіднику venues
-//    (назва + місто) — ще venue_id і hall_capacity. Ручне місце (venue_source = 'manual') не чіпає.
+//    (за адресою залу зі schema.org streetAddress, інакше назва + місто) — ще venue_id і hall_capacity.
+//    Ручне місце (venue_source = 'manual') не чіпає.
 // Викликати можуть власник і редактори або pg_cron (x-cron-token).
 // Тіло: {} | { "dry_run": true } | { "all": true } — перезаписати й уже заповнене місце (крім ручного).
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
@@ -20,7 +21,7 @@ const json = (body: unknown, status = 200) =>
 
 const CONCURRENCY = 8
 type Row = { id: number; row_no: number; source: string; city: string | null; event_date: string; event_url: string | null; venue: string | null; venue_source: string | null }
-type Venue = { id: number; name: string; city: string; capacity: number | null }
+type Venue = { id: number; name: string; city: string; capacity: number | null; address: string | null }
 
 const decode = (s: string) => s
   .replace(/&nbsp;|&#160;/g, ' ').replace(/&quot;|&#34;/g, '"').replace(/&#39;|&apos;|&#x27;/g, "'")
@@ -36,7 +37,7 @@ export const norm = (s: string) => s.toLowerCase()
 const STATUS = /^(InStock|SoldOut|OutOfStock|PreOrder|PreSale|LimitedAvailability|Discontinued|OnlineOnly|InStoreOnly|BackOrder|(?:Event)?(?:Cancelled|Canceled|Rescheduled|Postponed|MovedOnline|Scheduled))$/i
 
 /** Події з даними schema.org на сторінці: кожна подія — окремий <script type="application/ld+json"> з location Place. */
-type PageEvent = { date: string; venue: string; city: string | null; url: string | null }
+type PageEvent = { date: string; venue: string; city: string | null; address: string | null; url: string | null }
 const jstr = (s: string) => { try { return JSON.parse(`"${s}"`) as string } catch { return s } }
 export function pageEvents(html: string): PageEvent[] {
   const out: PageEvent[] = []
@@ -48,8 +49,9 @@ export function pageEvents(html: string): PageEvent[] {
     const name = tail.match(/"name"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1]
     if (!date || !name) continue
     const city = tail.match(/"addressLocality"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1]
+    const street = tail.match(/"streetAddress"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1]
     const url = tail.match(/"@id"\s*:\s*"(https:\/\/[^"#]+)/)?.[1] ?? null
-    out.push({ date, venue: clean(jstr(name)).replace(/`/g, "'"), city: city ? clean(jstr(city)) : null, url })
+    out.push({ date, venue: clean(jstr(name)).replace(/`/g, "'"), city: city ? clean(jstr(city)) : null, address: street ? clean(jstr(street)) : null, url })
   }
   // одна подія може повторюватися (кілька мов / блоків) — лишаємо унікальні дата + зал
   const seen = new Set<string>()
@@ -64,7 +66,7 @@ export function listedEvents(html: string): { url: string; date: string }[] {
 }
 
 /** Місце проведення з HTML сторінки для дати запуску. */
-function venueFromPage(html: string, date: string, city: string | null): { venue: string | null; city: string | null; how: string } {
+function venueFromPage(html: string, date: string, city: string | null): { venue: string | null; city: string | null; address: string | null; how: string } {
   const plain = html.replace(/&nbsp;|&#160;/g, ' ')
   const evs = pageEvents(html)
   const sameDay = evs.filter(e => e.date === date)
@@ -76,18 +78,29 @@ function venueFromPage(html: string, date: string, city: string | null): { venue
     const cities = [city, ...sameDay.map(e => e.city)].filter(Boolean).map(c => norm(c!))
     if (parts.length > 1 && cities.includes(norm(parts[0]))) parts.shift()
     const v = clean(parts.join(', '))
-    if (v) return { venue: v, city: sameDay[0]?.city ?? null, how: 'title' }
+    if (v) return { venue: v, city: sameDay[0]?.city ?? null, address: (sameDay[0] ?? (evs.length === 1 ? evs[0] : undefined))?.address ?? null, how: 'title' }
   }
   // 2) schema.org Event → location Place на дату запуску; якщо подія на сторінці одна — її зал
   //    (заголовок сторінки буває з датою іншого сеансу)
   const pick = sameDay[0] ?? (evs.length === 1 ? evs[0] : undefined)
-  if (pick) return { venue: pick.venue, city: pick.city, how: 'ld+json' }
-  return { venue: null, city: null, how: 'none' }
+  if (pick) return { venue: pick.venue, city: pick.city, address: pick.address, how: 'ld+json' }
+  return { venue: null, city: null, address: null, how: 'none' }
 }
 
-/** Зал з довідника: точна назва в місті → назва містить / міститься в місті. Серед кількох — найновіший (найбільший id). */
-function matchVenue(byCity: Map<string, Venue[]>, venue: string, city: string | null): { v: Venue | null; how: string; options: number } {
+/** Ключ адреси: без регістру, пунктуації, пробілів і країни в кінці. */
+export const addrKey = (s: string) => norm(s).replace(/ (deutschland|germany|czechia|czech republic|polska|poland|schweiz|switzerland|österreich|austria|danmark|denmark|nederland|netherlands|niederlande|italia|italy|españa|spain|france|belgien|belgium|united kingdom|uk)$/, '').replace(/ /g, '')
+
+/** Зал з довідника: за адресою (якщо сторінка її дає) → точна назва в місті → назва містить / міститься в місті.
+ *  Серед кількох — найновіший (найбільший id). */
+function matchVenue(byCity: Map<string, Venue[]>, venue: string, city: string | null, address?: string | null, byAddr?: Map<string, Venue[]>): { v: Venue | null; how: string; options: number } {
   const n = norm(venue)
+  const atAddr = address && byAddr ? byAddr.get(addrKey(address)) ?? [] : []
+  if (atAddr.length) {
+    // кілька залів за однією адресою — той, чия назва збігається з назвою з сайту, інакше найновіший
+    const named = atAddr.filter(v => { const vn = norm(v.name); return vn === n || (vn.length >= 4 && (n.includes(vn) || vn.includes(n))) })
+    const pool = named.length ? named : atAddr
+    return { v: pool.reduce((a, b) => (b.id > a.id ? b : a)), how: named.length ? 'address+name' : 'address', options: atAddr.length }
+  }
   const pools: Venue[][] = []
   // Зал іншого міста не підставляємо: без міста — лише точна назва, однозначна по всій базі
   if (city) pools.push(byCity.get(norm(city)) ?? [])
@@ -161,7 +174,7 @@ Deno.serve(async req => {
       // PostgREST віддає не більше 1000 рядків за запит — читаємо довідник сторінками
       const list: Venue[] = []
       for (let from = 0; ; from += 1000) {
-        const { data: d, error: e } = await admin.from('venues').select('id, name, city, capacity').order('id').range(from, from + 999)
+        const { data: d, error: e } = await admin.from('venues').select('id, name, city, capacity, address').order('id').range(from, from + 999)
         if (e) return { data: null, error: e }
         list.push(...(d as Venue[]))
         if ((d ?? []).length < 1000) return { data: list, error: null }
@@ -171,7 +184,11 @@ Deno.serve(async req => {
   if (error || vErr) return json({ error: (error ?? vErr)!.message }, 500)
   const rows = (data ?? []) as Row[]
   const byCity = new Map<string, Venue[]>()
-  for (const v of (vData ?? []) as Venue[]) { const k = norm(v.city); byCity.set(k, [...(byCity.get(k) ?? []), v]) }
+  const byAddr = new Map<string, Venue[]>()
+  for (const v of (vData ?? []) as Venue[]) {
+    const k = norm(v.city); byCity.set(k, [...(byCity.get(k) ?? []), v])
+    if (v.address) { const a = addrKey(v.address); if (a.length >= 6) byAddr.set(a, [...(byAddr.get(a) ?? []), v]) }
+  }
   const todo = rows.filter(r => r.venue_source !== 'manual' && (all || !r.venue))
 
   const pageUrl = (u: string) => u.trim().replace(/[?#].*$/, '').replace(/^(https?:\/\/)(.*)$/i, (_, p: string, rest: string) => p + rest.replace(/\/{2,}/g, '/')).replace(/\/order\/?$/, '/')
@@ -231,7 +248,7 @@ Deno.serve(async req => {
       if (evs.length > 1 && evs.every(e => norm(e.venue) === norm(evs[0].venue) && norm(e.city ?? '') === norm(evs[0].city ?? ''))) evs = [evs[0]]
       if (evs.length > 1) {
         how.tour = (how.tour ?? 0) + 1
-        const halls = evs.map(e => matchVenue(byCity, e.venue, e.city).v)
+        const halls = evs.map(e => matchVenue(byCity, e.venue, e.city, e.address, byAddr).v)
         for (const [i, e] of evs.entries()) if (!halls[i]) { const k = `${e.venue} · ${e.city ?? '?'}`; unmatched.set(k, (unmatched.get(k) ?? 0) + 1) }
         const venue = evs.map(e => `${ddmm(e.date)} ${e.city ? e.city + ' — ' : ''}${e.venue}`).join('; ')
         // Ємність туру — сума залів, лише якщо відомі всі
@@ -244,7 +261,7 @@ Deno.serve(async req => {
         // одна подія (або всі в тому самому залі) — як звичайна подія, але місто беремо з події (у рядку буває країна)
         const e = evs[0]
         how.tour1 = (how.tour1 ?? 0) + 1
-        const m = matchVenue(byCity, e.venue, e.city ?? r.city)
+        const m = matchVenue(byCity, e.venue, e.city ?? r.city, e.address, byAddr)
         matchHow[m.how] = (matchHow[m.how] ?? 0) + 1
         if (!m.v) { const k = `${e.venue} · ${e.city ?? '?'}`; unmatched.set(k, (unmatched.get(k) ?? 0) + 1) }
         const venue = e.city && norm(e.city) !== norm(r.city ?? '') ? `${e.city} — ${e.venue}` : e.venue
@@ -261,7 +278,7 @@ Deno.serve(async req => {
       misses.push({ no, date: r.event_date, why: 'немає місця на сторінці', url: r.event_url, title: page.match(/<title>([^<]{0,200})/i)?.[1] })
       continue
     }
-    const m = matchVenue(byCity, p.venue, r.city ?? p.city)
+    const m = matchVenue(byCity, p.venue, r.city ?? p.city, p.address, byAddr)
     matchHow[m.how] = (matchHow[m.how] ?? 0) + 1
     if (!m.v) { const k = `${p.venue} · ${r.city ?? p.city ?? '?'}`; unmatched.set(k, (unmatched.get(k) ?? 0) + 1) }
     patches.set(r.id, { venue: p.venue, venue_source: 'site', venue_id: m.v?.id ?? null, hall_capacity: m.v?.capacity ?? null })

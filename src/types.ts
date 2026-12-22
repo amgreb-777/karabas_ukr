@@ -96,6 +96,7 @@ export interface Venue {
   city: string
   country: string | null
   capacity: number | null
+  address?: string | null
 }
 
 export type LaunchDraft = Partial<Omit<Launch, 'id' | 'created_at' | 'updated_at'>>

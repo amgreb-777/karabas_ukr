@@ -89,14 +89,26 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
     if (!cityKey) { setHalls([]); return }
     let alive = true
     const t = setTimeout(async () => {
-      const { data } = await supabase.from('venues').select('id, name, city, country, capacity').ilike('city', cityKey).order('name').limit(500)
+      const { data } = await supabase.from('venues').select('id, name, city, country, capacity, address').ilike('city', cityKey).order('name').limit(500)
       if (alive) setHalls((data ?? []) as Venue[])
     }, 250)
     return () => { alive = false; clearTimeout(t) }
   }, [cityKey])
+  /** Підказки залів: загальна назва («Новый зал»), що повторюється в місті, — з адресою, щоб розрізнити зали. */
+  const hallOpts = useMemo(() => {
+    const low = (s: string) => s.trim().toLowerCase()
+    const cnt = new Map<string, number>()
+    for (const h of halls) cnt.set(low(h.name), (cnt.get(low(h.name)) ?? 0) + 1)
+    const seen = new Set<string>(), out: { v: Venue; label: string }[] = []
+    for (const h of halls) {
+      const label = (cnt.get(low(h.name)) ?? 0) > 1 && h.address ? `${h.name.trim()} — ${h.address}` : h.name.trim()
+      if (!seen.has(low(label))) { seen.add(low(label)); out.push({ v: h, label }) }
+    }
+    return out
+  }, [halls])
   /** Ввели місце вручну: якщо назва точно збігається із залом міста — підставляємо зал і його ємність. */
   const setVenue = (v: string) => setF(p => {
-    const hit = halls.find(h => h.name.trim().toLowerCase() === v.trim().toLowerCase())
+    const hit = hallOpts.find(o => o.label.toLowerCase() === v.trim().toLowerCase())?.v
     return { ...p, venue: v, venue_source: v.trim() ? 'manual' : null, venue_id: hit?.id ?? null, hall_capacity: hit ? hit.capacity : p.hall_capacity }
   })
   const drawer = useRef<HTMLFormElement>(null)
@@ -328,7 +340,7 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
           )}
 
           <datalist id="dl-types">{suggestions.types.map(t => <option key={t} value={t} />)}</datalist>
-          <datalist id="dl-venues">{[...new Map(halls.map(h => [h.name, h])).values()].map(h => <option key={h.id} value={h.name}>{h.capacity ? `${h.capacity} місць` : ''}</option>)}</datalist>
+          <datalist id="dl-venues">{hallOpts.map(({ v: h, label }) => <option key={h.id} value={label}>{h.capacity ? `${h.capacity} місць` : ''}</option>)}</datalist>
           <datalist id="dl-cities">{suggestions.cities.map(t => <option key={t} value={t} />)}</datalist>
           <datalist id="dl-events">{suggestions.events.map(t => <option key={t} value={t} />)}</datalist>
           {err && <div className="notice err">{err}</div>}
