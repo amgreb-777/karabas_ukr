@@ -1,0 +1,145 @@
+/* Тема «Неон»: темний фон, скляні картки, фіолетово-бірюзові градієнти, бокове меню на десктопі.
+   Вмикається атрибутом data-look="neon" на <html>; кольори — ті самі токени, що й у світлій/темній темі. */
+:root[data-look='neon'] {
+  color-scheme: dark;
+  --bg: #0b0a1a;
+  --surface: rgba(24, 22, 48, .72);
+  --surface-solid: #17152e;
+  --surface-2: rgba(255, 255, 255, .06);
+  --border: rgba(160, 140, 255, .16);
+  --border-strong: rgba(170, 150, 255, .28);
+  --text: #eeeaff;
+  --text-2: #b4aed6;
+  --text-3: #8f89b5;
+  --accent: #9b6bff;
+  --accent-hover: #ad85ff;
+  --accent-soft: rgba(155, 107, 255, .18);
+  --accent-text: #c4a8ff;
+  --neon-1: #a374ff; /* фіолетовий */
+  --neon-2: #3ee0e6; /* бірюзовий */
+  --series-1: #a374ff;
+  --series-1-soft: rgba(163, 116, 255, .2);
+  --cat-org: #a374ff;
+  --cat-teatr: #3ee0e6;
+  --cat-karabas: #6a8bff;
+  --cat-image: #e58cff;
+  --cat-other: #7d78a3;
+  --acc-1: #a374ff;
+  --acc-2: #3ee0e6;
+  --acc-3: #6a8bff;
+  --acc-4: #e58cff;
+  --grid: rgba(160, 140, 255, .10);
+  --axis: rgba(160, 140, 255, .22);
+  --good: #3ee8a0;
+  --good-soft: rgba(62, 232, 160, .14);
+  --warning: #ffc857;
+  --warning-bg: rgba(255, 200, 87, .14);
+  --serious: #ff9b6a;
+  --serious-bg: rgba(255, 155, 106, .14);
+  --critical: #ff6b8b;
+  --critical-bg: rgba(255, 107, 139, .14);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 8px 30px rgba(0, 0, 0, .35);
+  --shadow-lg: 0 18px 60px rgba(0, 0, 0, .65);
+  --radius: 16px;
+  --side-w: 232px;
+}
+
+:root[data-look='neon'] body {
+  background:
+    radial-gradient(900px 520px at 8% 0%, rgba(124, 77, 255, .22), transparent 60%),
+    radial-gradient(800px 500px at 100% 10%, rgba(40, 200, 220, .14), transparent 60%),
+    radial-gradient(900px 600px at 50% 110%, rgba(124, 77, 255, .14), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* ---------- картки: скло з тонким світлим краєм ---------- */
+:root[data-look='neon'] .card {
+  background: linear-gradient(180deg, rgba(36, 32, 70, .78), rgba(20, 18, 42, .78));
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+:root[data-look='neon'] .tooltip { background: var(--surface-solid); border-color: var(--border-strong); }
+:root[data-look='neon'] .section-title { color: var(--text); letter-spacing: -0.01em; }
+:root[data-look='neon'] h1 { font-weight: 700; letter-spacing: -0.02em; }
+
+/* ---------- KPI: кожна картка зі своїм відтінком і світінням знизу ---------- */
+:root[data-look='neon'] .kpi { position: relative; overflow: hidden; padding: 18px; }
+:root[data-look='neon'] .kpi::after {
+  content: ''; position: absolute; inset: auto -20% -60% -20%; height: 120%; pointer-events: none;
+  background: radial-gradient(60% 50% at 50% 100%, var(--kpi-glow, rgba(163, 116, 255, .35)), transparent 70%);
+}
+:root[data-look='neon'] .kpis > .kpi:nth-child(4n+1) { --kpi-glow: rgba(163, 116, 255, .42); border-color: rgba(163, 116, 255, .45); background: linear-gradient(160deg, rgba(92, 56, 180, .55), rgba(24, 20, 50, .8) 70%); }
+:root[data-look='neon'] .kpis > .kpi:nth-child(4n+2) { --kpi-glow: rgba(62, 224, 230, .32); border-color: rgba(62, 224, 230, .4); background: linear-gradient(160deg, rgba(20, 110, 130, .5), rgba(20, 24, 50, .8) 70%); }
+:root[data-look='neon'] .kpis > .kpi:nth-child(4n+3) { --kpi-glow: rgba(120, 100, 255, .32); border-color: rgba(130, 110, 255, .4); background: linear-gradient(160deg, rgba(60, 50, 150, .5), rgba(22, 20, 50, .8) 70%); }
+:root[data-look='neon'] .kpis > .kpi:nth-child(4n) { --kpi-glow: rgba(62, 224, 230, .28); border-color: rgba(62, 224, 230, .35); background: linear-gradient(160deg, rgba(30, 90, 120, .45), rgba(20, 22, 48, .8) 70%); }
+:root[data-look='neon'] .kpi.accent .kpi-value { color: var(--text); }
+:root[data-look='neon'] .kpi-value { font-size: 30px; }
+:root[data-look='neon'] .kpi > * { position: relative; z-index: 1; }
+
+/* ---------- графіки: градієнтні стовпчики (градієнти — у <NeonDefs/>) ---------- */
+:root[data-look='neon'] .chart .bar { fill: url(#neon-bar); }
+:root[data-look='neon'] .chart .bar.hover { fill: url(#neon-bar-hi); filter: drop-shadow(0 0 8px rgba(62, 224, 230, .55)); }
+:root[data-look='neon'] .chart .bar2 { fill: url(#neon-bar-2); }
+:root[data-look='neon'] .chart .tick { fill: var(--text-3); }
+:root[data-look='neon'] .barlist-fill,
+:root[data-look='neon'] .ys-fill,
+:root[data-look='neon'] .bc-fill,
+:root[data-look='neon'] .meter-track span,
+:root[data-look='neon'] .an-f-track span { background: linear-gradient(90deg, var(--neon-1), var(--neon-2)) !important; box-shadow: 0 0 10px rgba(120, 150, 255, .35); }
+:root[data-look='neon'] .barlist-track, :root[data-look='neon'] .ys-track, :root[data-look='neon'] .bc-track { background: rgba(255, 255, 255, .06); }
+
+/* ---------- кнопки, поля, перемикачі ---------- */
+:root[data-look='neon'] .btn { background: rgba(255, 255, 255, .04); border-color: var(--border-strong); }
+:root[data-look='neon'] .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .09); }
+:root[data-look='neon'] .btn.ghost { background: transparent; border-color: transparent; }
+:root[data-look='neon'] .btn.primary { background: linear-gradient(135deg, #8b5cff, #4fb8ff); border-color: transparent; box-shadow: 0 4px 18px rgba(124, 92, 255, .4); }
+:root[data-look='neon'] input:not([type='checkbox']), :root[data-look='neon'] select, :root[data-look='neon'] textarea { background-color: rgba(255, 255, 255, .04); }
+:root[data-look='neon'] select option { background: var(--surface-solid); }
+:root[data-look='neon'] .seg { background: rgba(255, 255, 255, .04); }
+:root[data-look='neon'] .seg button.on { background: linear-gradient(135deg, rgba(139, 92, 255, .55), rgba(79, 184, 255, .35)); color: #fff; box-shadow: 0 0 14px rgba(124, 92, 255, .35); }
+:root[data-look='neon'] .chip { background: var(--accent-soft); border-color: var(--accent); }
+:root[data-look='neon'] .an-delta.up, :root[data-look='neon'] .sr-delta.up { color: var(--good); }
+
+/* ---------- шапка → бокове меню на широких екранах ---------- */
+@media (min-width: 1100px) {
+  :root[data-look='neon'] .app { padding-left: var(--side-w); }
+  :root[data-look='neon'] .topbar {
+    position: fixed; inset: 0 auto 0 0; width: var(--side-w); z-index: 30;
+    flex-direction: column; align-items: stretch; gap: 18px; padding: 20px 14px;
+    background: rgba(14, 12, 32, .82); border-bottom: 0; border-right: 1px solid var(--border);
+  }
+  :root[data-look='neon'] .topbar .brand { padding: 0 6px 6px; }
+  :root[data-look='neon'] .tabs { flex-direction: column; margin: 0; gap: 4px; overflow: visible; mask-image: none; }
+  :root[data-look='neon'] .tab { width: 100%; justify-content: flex-start; padding: 10px 12px; }
+  :root[data-look='neon'] .tab .tab-full { display: inline; }
+  :root[data-look='neon'] .tab .tab-short { display: none; }
+  :root[data-look='neon'] .tab:hover { background: rgba(255, 255, 255, .05); }
+  :root[data-look='neon'] .tab.active {
+    color: #fff; background: linear-gradient(90deg, rgba(139, 92, 255, .38), rgba(139, 92, 255, .12));
+    box-shadow: inset 0 0 0 1px rgba(163, 116, 255, .45), 0 0 18px rgba(124, 92, 255, .25);
+  }
+  :root[data-look='neon'] .user { margin: auto 0 0; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+  :root[data-look='neon'] .user-email { display: block; flex: 1 1 100%; max-width: none; }
+  :root[data-look='neon'] .content { max-width: 1480px; padding: 28px 32px; }
+}
+
+/* ---------- мобільні: шапка й нижнє меню ---------- */
+:root[data-look='neon'] .topbar { background: rgba(12, 10, 28, .85); }
+:root[data-look='neon'] .bottom-nav { background: rgba(14, 12, 32, .92); border-top-color: var(--border); }
+:root[data-look='neon'] .bottom-nav button.active { color: var(--neon-2); }
+
+/* ---------- міні-графіки трендів у KPI ---------- */
+.spark { display: none; }
+:root[data-look='neon'] .spark { display: block; width: 100%; height: 40px; margin-top: 8px; overflow: visible; }
+:root[data-look='neon'] .kpis > .kpi:nth-child(odd) .spark { color: var(--neon-1); }
+:root[data-look='neon'] .kpis > .kpi:nth-child(even) .spark { color: var(--neon-2); }
+:root[data-look='neon'] .spark-line { fill: none; stroke: currentColor; stroke-width: 2; filter: drop-shadow(0 0 4px currentColor); }
+:root[data-look='neon'] .spark-bar { fill: currentColor; opacity: .85; }
+:root[data-look='neon'] .kpi { justify-content: flex-start; }
+@media (min-width: 1100px) {
+  :root[data-look='neon'] .tab { white-space: normal; text-align: left; line-height: 1.25; }
+}
+
+/* Відтінок валюти лишаємо лише смужкою й перемикачем — фон теми не змінюємо */
+:root[data-look='neon'][data-currency] { --bg: #0b0a1a; --surface-2: rgba(255, 255, 255, .06); }

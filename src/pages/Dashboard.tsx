@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Sparkline from '../components/Sparkline'
 import type { Launch } from '../types'
 import { BarList, StackedColumnChart, type Datum, type StackDatum } from '../components/Charts'
 import { curLabel, withSymbol } from '../lib/money'
@@ -118,6 +119,18 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
       cities,
     }
   }, [scoped])
+
+  // Тренди для KPI: по місяцях старту РК (без фільтра місяця)
+  const trend = useMemo(() => {
+    const n = new Map<string, number>(), sp = new Map<string, number>()
+    for (const r of base) {
+      const k = monthKey(r.start_date)
+      if (!k) continue
+      n.set(k, (n.get(k) ?? 0) + 1)
+      sp.set(k, (sp.get(k) ?? 0) + (r.spent_usd ?? 0))
+    }
+    return { n: months.map(k => n.get(k) ?? 0), sp: months.map(k => sp.get(k) ?? 0) }
+  }, [base, months])
 
   // Кількість запусків за місяцем старту РК з розбивкою за категоріями бюджету
   const launchesByMonth = useMemo(() => {
@@ -322,7 +335,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
       )}
 
       <section className="kpis">
-        <Kpi label="Запусків" value={fmtNum(kpi.total)} sub={`${fmtNum(kpi.events)} подій · ${fmtNum(kpi.cities)} міст`} />
+        <Kpi label="Запусків" value={fmtNum(kpi.total)} sub={`${fmtNum(kpi.events)} подій · ${fmtNum(kpi.cities)} міст`} spark={trend.n} />
         <div className="kpi card accent">
           <span className="kpi-label">Зараз у показі</span>
           <span className="kpi-value">{fmtNum(kpi.active)}</span>
@@ -340,7 +353,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
             <span className="kpi-sub">{acc.error ? 'Витрати за вчора недоступні' : 'Витрати за вчора…'}</span>
           )}
         </div>
-        <Kpi label="Витрачено (Meta)" value={fmtMoney(Math.round(kpi.spent))} sub={`дані по ${fmtNum(kpi.withSpent)} групах`} />
+        <Kpi label="Витрачено (Meta)" value={fmtMoney(Math.round(kpi.spent))} sub={`дані по ${fmtNum(kpi.withSpent)} групах`} spark={trend.sp} />
       </section>
 
       {(attention.overdue.length > 0 || attention.noReport.length > 0) && (
@@ -510,12 +523,13 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   )
 }
 
-function Kpi({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
+function Kpi({ label, value, sub, accent, spark }: { label: string; value: string; sub?: string; accent?: boolean; spark?: number[] }) {
   return (
     <div className={'kpi card' + (accent ? ' accent' : '')}>
       <span className="kpi-label">{label}</span>
       <span className="kpi-value">{value}</span>
       {sub && <span className="kpi-sub">{sub}</span>}
+      {spark && <Sparkline values={spark} />}
     </div>
   )
 }
