@@ -356,7 +356,7 @@ export default function Analytics() {
             </>
           })}
 
-          <section className="grid-2">
+          <section className="grid-2 an-pair">
             {wait('launches', 'Майданчики Meta', () => (
             <div className="card">
               <div className="card-head"><h3>Майданчики Meta</h3><span className="muted small">utm_source / utm_medium</span></div>
@@ -388,7 +388,7 @@ export default function Analytics() {
             <div className="card-head"><h3>Канали</h3><span className="muted small">групування каналів GA4</span></div>
             <RowTable rows={rep.channels.map(r => ({ ...r, name: CHANNEL[r.name] ?? r.name }))} total={t!.sessions} totalRevenue={t!.revenue} />
           </section>
-          <section className="grid-2">
+          <section className="grid-2 an-pair">
             <div className="card">
               <div className="card-head"><h3>Джерела</h3><span className="muted small">топ-15 за доходом</span></div>
               <RowTable rows={rep.sources} total={t!.sessions} compact />
@@ -429,7 +429,7 @@ export default function Analytics() {
             const demoBy = (age: string, g: string) => rep.demo.find(d => d.age === age && d.gender === g)
             const demoTotal = rep.demo.filter(d => d.age !== 'unknown' && d.gender !== 'unknown').reduce((s, d) => s + Number(d.revenue), 0)
             return <>
-          <section className="grid-2">
+          <section className="grid-2 an-pair">
             <div className="card">
               <div className="card-head"><h3>Міста</h3><span className="muted small">топ-15 за доходом</span></div>
               <BarList data={rep.cities.map(c => ({ key: c.name, label: c.name === '(not set)' ? 'Не визначено' : c.name, value: Number(c.revenue), hint: `${fmtNum(c.sessions)} сесій · ${fmtNum(c.purchases)} покупок` }))} format={uahShort} />

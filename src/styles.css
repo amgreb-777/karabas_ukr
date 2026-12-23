@@ -1634,3 +1634,7 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
 
 /* Аналітика на телефоні: суми на кшталт «103,66 млн ₴» мають влазити у вузьку картку */
 @media (max-width: 520px) { .kpis.an-kpis .kpi-value { font-size: 19px; } }
+
+/* Аналітика: пари карток із широкими таблицями (сесії, покупки, конверсія, дохід) — одна під одною, поки екран не досить широкий, щоб жодна колонка не ховалась */
+@media (max-width: 1720px) { .analytics .grid-2.an-pair { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .analytics .grid-2 { grid-template-columns: 1fr; } }
