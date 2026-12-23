@@ -594,7 +594,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
           <ExportMenu count={filtered.length} busy={exporting} onPick={exportAs} />
           {payCfg.enabled && (
             <button className="btn" onClick={() => setShowPay(true)} aria-label="Оплата за запуски" title="Оплата за запуски: виставити рахунок, позначити оплату (за поточними фільтрами)">
-              <Icon name="wallet" /><span className="hide-sm">Оплати</span>
+              <Icon name="wallet" /><span>Оплати</span>
             </button>
           )}
           {canSync && (
