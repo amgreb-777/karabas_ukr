@@ -1040,9 +1040,9 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
 function StatusPill({ status, onClick, disabled }: { status: string; onClick: () => void; disabled?: boolean }) {
   const on = status === 'в показе'
   return (
-    <button className={'pill ' + (on ? 'pill-on' : 'pill-off')} onClick={onClick} disabled={disabled} title={disabled ? status : 'Натисніть, щоб змінити статус'}>
-      <Icon name={on ? 'play' : 'pause'} size={11} />
-      {on ? 'в показі' : 'стоп'}
+    <button className={'pill ' + (on ? 'pill-on' : 'pill-off')} onClick={onClick} disabled={disabled} title={disabled ? status : `${status} — натисніть, щоб змінити статус`}>
+      <Icon name={on ? 'play' : status === 'стоп' ? 'pause' : 'calendar'} size={11} />
+      {on ? 'в показі' : !status || status === 'стоп' ? 'стоп' : /план/i.test(status) ? 'план' : status}
     </button>
   )
 }
