@@ -360,10 +360,21 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   if (loading && !rawRows.length) return <div className="splash inline"><div className="spinner" /></div>
 
   const filtersOn = month || type || cities.length || events.length || countries.length || src
+  /** Підпис блоку, на який не діє частина фільтрів (щоб цифри не здавались помилкою) */
+  const noCityNote = cities.length ? `фільтр «Міста» тут не діє — показано всі міста${events.length || countries.length ? ' обраних подій і країн' : ''}${city ? ', обране підсвічено' : ''}` : ''
+  const noMonthNote = month ? `фільтр місяця тут не діє — обраний ${monthLabel(month, true).toLowerCase()} підсвічено` : ''
+  const NoFilters = ({ what = 'усі запуски' }: { what?: string }) => <span className="scope-note" title="Цей блок показує дані без фільтрів дашборда">{what} · без фільтрів</span>
   // Таблиця «Запуски» відкривається з тими самими фільтрами, щоб не експортувати зайві рядки
+  // Події, кілька міст, країни і місто з кількома написаннями таблиця фільтрувати не вміє — передаємо точний набір запусків
+  const scopeLabels = [
+    events.length && `${events.length > 1 ? 'події' : 'подія'}: ${events.join(', ')}`,
+    (cities.length > 1 || cityMulti) && `${cities.length > 1 ? 'міста' : 'місто'}: ${cities.join(', ')}`,
+    countries.length && `${countries.length > 1 ? 'країни' : 'країна'}: ${countries.join(', ')}`,
+  ].filter((x): x is string => !!x)
   const openTable = () => onOpenLaunches({
     fromDashboard: { year, count: scoped.length },
-    src, type, city: cityMulti ? '' : city ?? '', startMonth: month, status: '', period: 'all', flag: '',
+    src, type, city: cities.length === 1 && !cityMulti ? cities[0] : '', startMonth: month, status: '', period: 'all', flag: '',
+    scope: scopeLabels.length ? { ids: scoped.map(r => r.id), labels: scopeLabels } : undefined,
   })
   return (
     <div className="page dashboard">
@@ -417,8 +428,8 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
           <button className="btn ghost small" onClick={restoreFilters}><Icon name="arrowLeft" size={16} />Повернути фільтри</button>
         ) : null}
         <span className="filter-hint muted small">Клік по стовпчику чи рядку графіка теж фільтрує</span>
-        <button className="btn small filter-open" onClick={openTable} title={events.length || countries.length || cities.length > 1 || cityMulti ? 'Відкрити таблицю «Запуски» з фільтрами таблиці, місяця запуску, типу РК і одного міста (події, країни й кілька міст таблиця не переносить)' : 'Відкрити таблицю «Запуски» з тими самими фільтрами (таблиця, місяць запуску, тип РК, місто)'}>
-          {filtersOn && !(events.length || countries.length || cities.length > 1 || cityMulti) ? `Ці ${fmtNum(scoped.length)} у таблиці` : 'Відкрити таблицю'}<Icon name="arrowRight" size={16} />
+        <button className="btn small filter-open" onClick={openTable} title='Відкрити таблицю «Запуски» з усіма фільтрами дашборда (рік, таблиця, місяць запуску, тип РК, події, міста, країни) — експорт дасть ті самі запуски'>
+          {filtersOn ? `Ці ${fmtNum(scoped.length)} у таблиці` : 'Відкрити таблицю'}<Icon name="arrowRight" size={16} />
         </button>
       </div>
 
@@ -438,6 +449,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
           {accLimited ? null : acc.rows ? (
             <div className="kpi-acc" title={acc.error ? `Не вдалося оновити: ${acc.error}` : 'Фактичні витрати за вчора з кабінетів Meta (без урахування фільтрів)'}>
               <span className="kpi-acc-total">Вчора {fmtDate(acc.day, true)}: <b>{fmtMoney(acc.total)}</b></span>
+              <span className="kpi-acc-note">фактично з усіх кабінетів · без фільтрів</span>
               {acc.rows.map((r, i) => (
                 <span key={r.account_id} className="kpi-acc-row">
                   <span>Кабінет {i + 1}{r.account_name && <span className="kpi-acc-name"> · {r.account_name}</span>}</span>
@@ -449,23 +461,24 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
             <span className="kpi-sub">{acc.error ? 'Витрати за вчора недоступні' : 'Витрати за вчора…'}</span>
           )}
         </div>
-        <Kpi label="Витрачено (Meta)" value={fmtMoney(Math.round(kpi.spent))} sub={`дані по ${fmtNum(kpi.withSpent)} групах`} spark={trend.sp} />
+        <Kpi label="Бюджет запусків (Meta)" value={fmtMoney(Math.round(kpi.spent))} sub={`усі витрати запусків${month ? ` зі стартом у ${monthLabel(month, true).toLowerCase()}` : ', згрупованих за місяцем старту РК'} · ${fmtNum(kpi.withSpent)} груп`} spark={trend.sp}
+          title="Скільки Meta витратила на ці запуски за весь час показу; запуск рахується в місяці старту РК, навіть якщо гроші витрачено пізніше. Фактичні витрати по днях — у вкладці «Динаміка»" />
       </section>
 
       {(attention.overdue.length > 0 || attention.noReport.length > 0) && (
         <section className="card attention">
-          <h3><Icon name="alert" /> Потребують уваги</h3>
+          <h3><Icon name="alert" /> Потребують уваги <NoFilters what={'усі запуски всіх років'} /></h3>
           <div className="attention-grid">
             <AttentionItem tone="critical" count={attention.overdue.length} title="Подія минула, РК ще «в показі»" items={attention.overdue}
               onOpen={id => onOpenLaunches({ openId: id })} onShowAll={() => onOpenLaunches({ status: 'в показе', period: 'past', flag: '' })} />
             <AttentionItem tone="serious" count={attention.noReport.length} title="Без звіту (події за останні 30 днів)" items={attention.noReport}
               onOpen={id => onOpenLaunches({ openId: id })} onShowAll={() => onOpenLaunches({ status: '', period: 'past', flag: 'not_reported' })} />
           </div>
-          <button className="btn small" onClick={openTable}>Відкрити таблицю запусків <Icon name="arrowRight" size={16} /></button>
+          <button className="btn small" onClick={openTable} title="Відкрити таблицю «Запуски» з усіма фільтрами дашборда">{filtersOn ? `Таблиця з фільтрами дашборда · ${fmtNum(scoped.length)}` : 'Відкрити таблицю запусків'} <Icon name="arrowRight" size={16} /></button>
         </section>
       )}
 
-      <h2 className="section-title">Витрати Meta</h2>
+      <h2 className="section-title">Бюджет запусків Meta <span className="section-sub">за місяцем старту РК · фактичні витрати по днях — у «Динаміці»</span></h2>
 
       <section className="grid-2 spend-overview">
         <div className="card">
@@ -523,6 +536,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
         <div className="card-head">
           <h3>Категорії бюджету по місяцях, {curLabel()}</h3>
           <span className="muted small">за місяцем старту РК</span>
+          {noMonthNote && <span className="scope-note wide">{noMonthNote}</span>}
         </div>
         <StackedColumnChart
           data={budgetByMonth.data}
@@ -542,6 +556,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
           <span className="muted small">
             {spentByCity.cities > spentByCity.top.length ? `топ-${spentByCity.top.length} з ${spentByCity.cities} міст` : `${spentByCity.cities} міст`} · разом {fmtMoney(Math.round(spentByCity.total))}
           </span>
+          {noCityNote && <span className="scope-note wide">{noCityNote}</span>}
         </div>
         {spentByCity.top.length ? (
           <div className="city-spend">
@@ -558,6 +573,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
         <div className="card-head">
           <h3>За місяцем запуску</h3>
           <span className="muted small">кількість запусків за датою старту РК</span>
+          {noMonthNote && <span className="scope-note wide">{noMonthNote}</span>}
         </div>
         <StackedColumnChart
           data={launchesByMonth.data}
@@ -573,7 +589,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
 
       <section className="grid-3">
         <div className="card">
-          <div className="card-head"><h3>Топ-10 міст</h3><span className="muted small">за кількістю запусків</span></div>
+          <div className="card-head"><h3>Топ-10 міст</h3><span className="muted small">за кількістю запусків</span>{noCityNote && <span className="scope-note wide">{noCityNote}</span>}</div>
           <BarList data={topCities} activeKey={city} onSelect={k => setCity(city === k ? null : k)} />
         </div>
         <div className="card">
@@ -588,7 +604,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
 
       <section className="card">
         <div className="card-head">
-          <h3>Найближчі події з активною РК</h3>
+          <h3>Найближчі події з активною РК <NoFilters /></h3>
           <span className="muted small">{upcoming.length ? `найближчі ${upcoming.length}` : ''}</span>
         </div>
         {upcoming.length === 0 ? (
@@ -619,9 +635,9 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   )
 }
 
-function Kpi({ label, value, sub, accent, spark }: { label: string; value: string; sub?: string; accent?: boolean; spark?: number[] }) {
+function Kpi({ label, value, sub, accent, spark, title }: { label: string; value: string; sub?: string; accent?: boolean; spark?: number[]; title?: string }) {
   return (
-    <div className={'kpi card' + (accent ? ' accent' : '')}>
+    <div className={'kpi card' + (accent ? ' accent' : '')} title={title}>
       <span className="kpi-label">{label}</span>
       <span className="kpi-value">{value}</span>
       {sub && <span className="kpi-sub">{sub}</span>}

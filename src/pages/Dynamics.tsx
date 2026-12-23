@@ -15,7 +15,7 @@ export default function Dynamics({ launches }: { launches: Launch[] }) {
       <div className="page-head">
         <div>
           <h1>Динаміка помісячно</h1>
-          <p className="muted">Витрати, покази й кліки за посиланням з рекламних кабінетів Meta — по днях місяця або по місяцях року</p>
+          <p className="muted">Фактичні витрати за датою списання, покази й кліки за посиланням з рекламних кабінетів Meta — по днях місяця або по місяцях року. На дашборді інший розріз: бюджет запусків за місяцем старту РК</p>
         </div>
         <PeriodPicker period={period} onChange={setPeriod} />
       </div>

@@ -94,7 +94,13 @@ export const addrKey = (s: string) => norm(s).replace(/ (deutschland|germany|cze
  *  Серед кількох — найновіший (найбільший id). */
 function matchVenue(byCity: Map<string, Venue[]>, venue: string, city: string | null, address?: string | null, byAddr?: Map<string, Venue[]>): { v: Venue | null; how: string; options: number } {
   const n = norm(venue)
-  const atAddr = address && byAddr ? byAddr.get(addrKey(address)) ?? [] : []
+  let atAddr = address && byAddr ? byAddr.get(addrKey(address)) ?? [] : []
+  // Однакова адреса («Bahnhofstraße 1», «вул. Соборна, 1») буває в різних містах: зал іншого міста
+  // беремо за адресою лише тоді, коли збігається й назва (інше написання міста: Zürich / Zurich)
+  if (atAddr.length && city) {
+    const inCity = atAddr.filter(v => norm(v.city) === norm(city))
+    atAddr = inCity.length ? inCity : atAddr.filter(v => { const vn = norm(v.name); return vn === n || (vn.length >= 4 && (n.includes(vn) || vn.includes(n))) })
+  }
   if (atAddr.length) {
     // кілька залів за однією адресою — той, чия назва збігається з назвою з сайту, інакше найновіший
     const named = atAddr.filter(v => { const vn = norm(v.name); return vn === n || (vn.length >= 4 && (n.includes(vn) || vn.includes(n))) })

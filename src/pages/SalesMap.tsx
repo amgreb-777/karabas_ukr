@@ -230,7 +230,7 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
           <dt>Витрати</dt><dd>{fmtMoney(a.spend)}</dd>
           <dt>Продано</dt><dd>{a.hasSales ? fmtNum(a.sold) : '—'}</dd>
           <dt>Виручка</dt><dd>{a.hasSales ? fmtMoney(a.revenue) : '—'}</dd>
-          <dt>ROAS</dt><dd>{fmtRoas(metricValue(a, 'roas'))}</dd>
+          <dt title="Виручка / витрати подій із продажами">Вир. / витр.</dt><dd>{fmtRoas(metricValue(a, 'roas'))}</dd>
           <dt>На квиток</dt><dd>{fmtMetric('cpt', metricValue(a, 'cpt'))}</dd>
           <dt>Запусків</dt><dd>{fmtNum(a.launches)}</dd>
         </dl>
@@ -238,12 +238,12 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
     ) : <span className="muted small">Немає даних за цим фільтром</span>
 
   const exportCsv = () => {
-    const head = ['Місто', 'Регіон', 'Витрати, ' + cur, 'Продано квитків', 'У реалізації', 'Виручка, ' + cur, 'ROAS', 'Реклама на квиток, ' + cur, 'Запусків', 'Подій з продажами']
+    const head = ['Місто', 'Регіон', 'Витрати, ' + cur, 'Продано квитків', 'У реалізації', 'Виручка, ' + cur, 'Витрати подій із продажами, ' + cur, 'Виручка / витрати подій із продажами', 'Реклама на квиток, ' + cur, 'Запусків', 'Подій з продажами']
     const lines = [...cityAgg.values()].sort((a, b) => b.spend - a.spend).map(a => [
-      a.label, regionName.get(cityGeo.get(a.key)?.region ?? '') ?? '', a.spend.toFixed(2), a.sold, a.reserved, a.revenue.toFixed(2),
+      a.label, regionName.get(cityGeo.get(a.key)?.region ?? '') ?? '', a.spend.toFixed(2), a.sold, a.reserved, a.revenue.toFixed(2), a.salesSpend.toFixed(2),
       metricValue(a, 'roas')?.toFixed(2) ?? '', metricValue(a, 'cpt')?.toFixed(2) ?? '', a.launches, a.events,
     ])
-    lines.push(['Без привʼязки до міста', '', unplaced.agg.spend.toFixed(2), unplaced.agg.sold, unplaced.agg.reserved, unplaced.agg.revenue.toFixed(2), '', '', unplaced.agg.launches, unplaced.agg.events])
+    lines.push(['Без привʼязки до міста', '', unplaced.agg.spend.toFixed(2), unplaced.agg.sold, unplaced.agg.reserved, unplaced.agg.revenue.toFixed(2), unplaced.agg.salesSpend.toFixed(2), '', '', unplaced.agg.launches, unplaced.agg.events])
     const esc = (v: unknown) => { const s = String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s }
     download(`мапа-продажів-${new Date().toISOString().slice(0, 10)}.csv`, '\ufeff' + [head, ...lines].map(r => r.map(esc).join(';')).join('\n'))
   }
@@ -342,7 +342,13 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
       <div className="kpis sm-kpis">
         <div className="kpi card"><span className="kpi-label">Витрати на рекламу</span><span className="kpi-value">{fmtMoney(total.spend)}</span><span className="kpi-sub">{fmtNum(total.launches)} запусків · на мапі {fmtMoney(placedTotal.spend)}</span></div>
         <div className="kpi card"><span className="kpi-label">Продано квитків</span><span className="kpi-value">{fmtNum(total.sold)}</span><span className="kpi-sub">{fmtNum(total.events)} подій{total.reserved ? ` · у реалізації ${fmtNum(total.reserved)}` : ''}</span></div>
-        <div className="kpi card"><span className="kpi-label">Виручка з квитків</span><span className="kpi-value">{revenuePending ? '…' : fmtMoney(total.revenue)}</span><span className="kpi-sub">ROAS {fmtRoas(metricValue(total, 'roas'))} · на квиток {fmtMetric('cpt', metricValue(total, 'cpt'))}</span>{noRate && ratesLoaded() && <span className="kpi-sub sm-warn" title="Виручку цих подій не враховано в сумі та ROAS: немає курсу НБУ для валюти звіту">Без курсу: {noRate}</span>}</div>
+        <div className="kpi card"><span className="kpi-label">Виручка з квитків</span><span className="kpi-value">{revenuePending ? '…' : fmtMoney(total.revenue)}</span><span className="kpi-sub">на квиток {fmtMetric('cpt', metricValue(total, 'cpt'))}</span>{noRate && ratesLoaded() && <span className="kpi-sub sm-warn" title="Виручку цих подій не враховано в сумі та співвідношенні виручки до витрат: немає курсу НБУ для валюти звіту">Без курсу: {noRate}</span>}</div>
+        <div className="kpi card" title={'Виручка зі звітів продажів Karabas, поділена лише на витрати подій, де є продажі. Витрати туру розподілено між містами пропорційно квиткам. Це не ROAS Meta (Meta не знає виручки з каси) і не атрибуція міста.' + (isEU ? '' : ' ROAS Meta за GA4 — у вкладці «Аналітика».')}>
+          <span className="kpi-label">Виручка / витрати подій із продажами</span>
+          <span className="kpi-value">{revenuePending ? '…' : fmtRoas(metricValue(total, 'roas'))}</span>
+          <span className="kpi-sub">база: {fmtMoney(total.salesSpend)} з {fmtMoney(total.spend)} витрат ({total.spend ? fmtNum((total.salesSpend / total.spend) * 100) : 0}%)</span>
+          <span className="kpi-sub">виручка / усі витрати: {revenuePending ? '…' : fmtRoas(total.spend ? total.revenue / total.spend : null)}{isEU ? '' : ' · ROAS Meta за GA4 — в «Аналітиці»'}</span>
+        </div>
       </div>
 
       {packError ? (
@@ -408,7 +414,7 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
                         <span>Витрати <b>{fmtMoney(e.spend)}</b></span>
                         <span>Продано <b>{e.sold != null ? fmtNum(e.sold) : '—'}</b></span>
                         {e.revenue != null && <span>Виручка <b>{fmtMoney(e.revenue)}</b></span>}
-                        {e.sold != null && e.spend > 0 && e.revenue != null && <span>ROAS <b>{fmtRoas(e.revenue / e.spend)}</b></span>}
+                        {e.sold != null && e.spend > 0 && e.revenue != null && <span title="Виручка зі звіту Karabas / витрати на рекламу цієї події">Вир. / витр. <b>{fmtRoas(e.revenue / e.spend)}</b></span>}
                       </div>
                       <div className="sm-ev-links">
                         {e.launches.map(l => (

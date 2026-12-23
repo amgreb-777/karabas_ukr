@@ -6,6 +6,7 @@ import { Icon } from './Icon'
 import { REPORT_ACCEPT } from './ReportButton'
 import { downloadReport, openReport, uniqueLabel } from '../lib/useReports'
 import { currencySymbol, displayCurrency, launchCurrency, nativeLaunch } from '../lib/money'
+import { CHECK_COLS, checkIssues, launchChecks } from '../lib/checklist'
 import { fmtPay, fmtPayNative, PAY_LABEL, payAmount, payAmountNative, payState, usePayments } from '../lib/payments'
 
 interface Props {
@@ -211,6 +212,24 @@ export default function LaunchEditor({ launch, seed, canEdit, suggestions, onClo
         </header>
 
         <div className="drawer-body">
+          {launch && (() => {
+            // Чекліст за поточними значеннями форми (поверх збережених даних Meta)
+            const cs = launchChecks({ ...launch, ...f } as Launch, todayISO())
+            const issues = checkIssues(cs)
+            return (
+              <div className={'le-checks' + (issues.some(c => c.state === 'bad') ? ' has-bad' : issues.length ? ' has-warn' : ' all-ok')} role="status">
+                <b>{issues.length ? `Чекліст: ${issues.length} ${issues.length === 1 ? 'пункт' : issues.length < 5 ? 'пункти' : 'пунктів'} до перевірки` : 'Чекліст: усе заповнено, розбіжностей немає'}</b>
+                <ul>
+                  {cs.map(c => (
+                    <li key={c.key} className={'chk ' + c.state} title={c.text}>
+                      <span className="chk-ic">{c.state === 'ok' ? '✓' : c.state === 'bad' ? '✕' : c.state === 'warn' ? '!' : '–'}</span>
+                      {CHECK_COLS.find(x => x.key === c.key)?.label}{c.state !== 'ok' && c.state !== 'na' ? `: ${c.text}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })()}
           <div className="cname">
             <span className="muted small">Назва в рекламному кабінеті</span>
             <div className="cname-row">

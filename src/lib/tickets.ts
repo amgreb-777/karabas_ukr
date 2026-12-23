@@ -23,7 +23,8 @@ type C = Pick<Launch, 'tickets_sold' | 'tickets_detail' | 'hall_capacity' | 'eve
 export function showsOf(l: Pick<Launch, 'tickets_detail' | 'event_time' | 'venue'>): number {
   if (l.venue?.includes('; ')) return 1
   const s = l.tickets_detail?.sessions
-  if (s?.length) return Math.max(1, new Set(s.map(x => `${x.date}|${x.time ?? x.session}`)).size)
+  // Показ — дата + час. Рядки без часу (кілька категорій чи організаторів одного показу) — один показ на дату
+  if (s?.length) return Math.max(1, new Set(s.map(x => `${x.date}|${x.time ?? ''}`)).size)
   const times = new Set((l.event_time ?? '').split(',').map(t => t.trim()).filter(t => /^\d{2}:\d{2}$/.test(t)))
   return Math.max(1, times.size)
 }

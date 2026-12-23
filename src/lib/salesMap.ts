@@ -18,7 +18,9 @@ export const METRICS: { key: Metric; label: string; short: string; ratio?: boole
   { key: 'spend', label: 'Витрати на рекламу', short: 'Витрати' },
   { key: 'sold', label: 'Продано квитків', short: 'Квитки' },
   { key: 'revenue', label: 'Виручка з квитків', short: 'Виручка' },
-  { key: 'roas', label: 'Виручка на 1 витрачену на рекламу (ROAS)', short: 'ROAS', ratio: true },
+  // Не ROAS Meta і не атрибуція міста: виручка зі звітів Karabas ділиться лише на витрати тих частин, де є продажі
+  // (витрати туру розподілено між містами пропорційно квиткам). ROAS Meta за GA4 — у вкладці «Аналітика».
+  { key: 'roas', label: 'Виручка / витрати подій із продажами', short: 'Виручка / витрати', ratio: true },
   { key: 'cpt', label: 'Реклама на 1 проданий квиток', short: 'На квиток', ratio: true, lowerBetter: true },
   { key: 'launches', label: 'Запусків РК', short: 'Запуски' },
   { key: 'events', label: 'Подій з продажами', short: 'Події' },

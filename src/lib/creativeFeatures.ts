@@ -74,15 +74,19 @@ const human = (k: string) => k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCa
 export function creativeFeatures(spec: unknown): FeatureGroup[] {
   if (!spec || typeof spec !== 'object') return []
   const by = new Map<Group, Feature[]>()
-  const seen = new Set<string>()
+  const seen = new Map<string, Feature>()
   for (const [key, v] of Object.entries(spec as Record<string, unknown>)) {
     const st = String((v as { enroll_status?: unknown } | null)?.enroll_status ?? '')
     if (!st) continue
     const [group, label] = KNOWN[key] ?? ['other' as Group, human(key)]
-    if (seen.has(group + label)) continue
-    seen.add(group + label)
+    const on = /OPT_IN/.test(st) && !/OPT_OUT/.test(st)
+    // Старий і новий ключ того самого покращення (image_uncrop / image_expansion): увімкнено, якщо ввімкнено будь-який
+    const dup = seen.get(group + label)
+    if (dup) { dup.on = dup.on || on; continue }
+    const f: Feature = { key, label, on }
+    seen.set(group + label, f)
     const list = by.get(group) ?? []
-    list.push({ key, label, on: /OPT_IN/.test(st) && !/OPT_OUT/.test(st) })
+    list.push(f)
     by.set(group, list)
   }
   return (Object.keys(GROUP_LABEL) as Group[]).filter(g => by.has(g)).map(g => ({

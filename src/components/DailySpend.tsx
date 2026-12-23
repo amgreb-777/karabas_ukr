@@ -492,7 +492,7 @@ export default function DailySpend({ period, onPeriodChange }: { period: string;
 
       <div className="ds-stats" aria-busy={main.loading && !ready}>
         <div className="ds-stat">
-          <span className="ds-stat-label">Витрачено · {name.toLowerCase()}</span>
+          <span className="ds-stat-label" title="Гроші, які Meta списала в ці дні, незалежно від того, коли стартувала РК">Фактичні витрати · {name.toLowerCase()}</span>
           <span className="ds-stat-value">{ready ? fmtMoneyCents(t.spend) : '…'}</span>
           <span className="ds-stat-sub">{!ready ? ' ' : single ? ' ' : accIdx >= 0 ? `${view.bothSpend ? Math.round((t.spend / view.bothSpend) * 100) : 0}% від усіх кабінетів` : byAcc('spend', v => usd0(Math.round(v)))}</span>
           {cmp && <span className="ds-stat-cmp">{cmpLine('spend', n => usd0(Math.round(n))) ?? 'Порівняння…'}</span>}
