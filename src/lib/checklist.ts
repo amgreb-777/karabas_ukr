@@ -18,6 +18,19 @@ export const CHECK_COLS: { key: CheckKey; label: string; tip: string }[] = [
   { key: 'meta', label: 'Meta', tip: 'Є група оголошень, статус у Meta збігається з таблицею, покази не тривають після події' },
 ]
 
+/** Остання дата події: у турі («18.12 Leipzig — …; 20.12 Hamburg — …») — дата останнього міста. */
+function lastDate(r: Launch): string | null {
+  if (!r.event_date || !r.venue?.includes('; ')) return r.event_date
+  let last = r.event_date
+  const y = Number(r.event_date.slice(0, 4))
+  for (const m of r.venue.matchAll(/(?:^|; )(\d{2})\.(\d{2}) /g)) {
+    let d = `${y}-${m[2]}-${m[1]}`
+    if (d < r.event_date) d = `${y + 1}-${m[2]}-${m[1]}`
+    if (d > last) last = d
+  }
+  return last
+}
+
 const times = (r: Launch) => (r.event_time ?? '').split(',').map(t => t.trim()).filter(t => /^\d{2}:\d{2}$/.test(t))
 
 /** Автоматичний чекліст запуску: що заповнено, чого бракує і де дані розходяться. */
@@ -59,14 +72,15 @@ export function launchChecks(r: Launch, today: string): Check[] {
   // Meta
   const running = metaRunning(r)
   const short = metaShort(r.meta_status)
-  const past = !!r.event_date && r.event_date < today
+  const lastDay = lastDate(r)
+  const past = !!lastDay && lastDay < today
   const end = running && r.adset_end ? kyivDate(r.adset_end) : null
   if (!r.adset_id) out.push(planned ? { key: 'meta', state: 'na', text: 'ще не запущено' } : { key: 'meta', state: 'bad', text: 'немає ID групи оголошень' })
   else if (r.meta_status?.startsWith('Не знайдено')) out.push({ key: 'meta', state: 'bad', text: 'групу не знайдено в Meta' })
   else if (r.status === 'в показе' && past) out.push({ key: 'meta', state: 'bad', text: `подія минула, у таблиці ще «в показі»` })
   else if (r.status === 'в показе' && r.meta_status && !running) out.push({ key: 'meta', state: 'bad', text: `у таблиці «в показі», у Meta — ${short?.label ?? 'зупинено'}` })
   else if (r.status !== 'в показе' && running) out.push({ key: 'meta', state: 'bad', text: `у Meta ще ${short?.label ?? 'активна'}, у таблиці «${r.status || 'стоп'}»` })
-  else if (end && r.event_date && end > r.event_date) out.push({ key: 'meta', state: 'bad', text: `покази до ${fmtDate(end, true)} — після події` })
+  else if (end && lastDay && end > lastDay) out.push({ key: 'meta', state: 'bad', text: `покази до ${fmtDate(end, true)} — після події` })
   else if (r.status === 'в показе' && !r.meta_status) out.push({ key: 'meta', state: 'warn', text: 'статус Meta ще не оновлено' })
   else out.push({ key: 'meta', state: 'ok', text: short?.label ?? r.status ?? '' })
 
