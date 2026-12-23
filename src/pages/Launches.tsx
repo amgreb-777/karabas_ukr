@@ -20,6 +20,7 @@ import { budgetOf, flight, InfoBar } from '../components/InfoBar'
 import ExportMenu, { type ExportFormat } from '../components/ExportMenu'
 import PaymentsDialog from '../components/Payments'
 import { groupLabel, launchYear, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
+import { CHECK_COLS, checkBad, checkIssues, launchChecks, type Check } from '../lib/checklist'
 import { fmtPay, fmtPayNative, PAY_LABEL, PAY_SHORT, payAmount, payAmountNative, payState, paySums, usePayments, type PayState } from '../lib/payments'
 
 type SortKey = 'row_no' | 'event_date' | 'start_date' | 'city' | 'event_name' | 'campaign_type' | 'daily_budget' | 'total_budget' | 'spent_usd' | 'tickets_sold' | 'hall_capacity' | 'fill' | 'status'
@@ -42,6 +43,8 @@ export interface LaunchesIntent {
   startMonth?: string
   /** Перехід кнопкою з дашборда: рік і кількість запусків, які там було видно */
   fromDashboard?: { year: string; count: number }
+  /** Фільтри дашборда, яких немає в таблиці (події, кілька міст, країни): точний набір запусків і їхні підписи */
+  scope?: { ids: number[]; labels: string[] }
 }
 
 interface Props {
@@ -125,6 +128,8 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const [startMonth, setStartMonth] = useState<string>(intent?.startMonth ?? '')
   /** Банер «відкрито з дашборда» — доки користувач його не закрив */
   const [fromDash, setFromDash] = useState(intent?.fromDashboard ?? null)
+  /** Фільтри дашборда без відповідника в таблиці — переносимо як точний набір запусків */
+  const [scope, setScope] = useState(() => (intent?.scope ? { ids: new Set(intent.scope.ids), labels: intent.scope.labels } : null))
   /** Час події: '' — будь-який, day / evening / none — період, «18:00» — точний час сеансу. */
   const [etime, setEtime] = useState<string>('')
   const [hasRep, setHasRep] = useState<'' | 'with' | 'without'>('')
@@ -142,6 +147,10 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   /** Фільтр оплати: due — не оплачено або рахунок виставлено */
   const [payF, setPayF] = useState<'' | 'due' | PayState>('')
   const [showPay, setShowPay] = useState(false)
+  /** Вигляд: звичайна таблиця або автоматичний чекліст запусків */
+  const [view, setView] = useState<'table' | 'check'>(prefs.view === 'check' ? 'check' : 'table')
+  /** Фільтр чекліста: issues — є чого бракує або розбіжність, bad — лише червоні розбіжності */
+  const [chkF, setChkF] = useState<'' | 'issues' | 'bad'>('')
 
   // Рядок, з якого відкрили редактор: після закриття фокус повертається на нього (для роботи з клавіатури)
   const opener = useRef<HTMLElement | null>(null)
@@ -173,11 +182,11 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
 
   useEffect(() => {
     try {
-      localStorage.setItem('launches-prefs', JSON.stringify({ status, type, period, sort, pageSize, src: srcSel }))
+      localStorage.setItem('launches-prefs', JSON.stringify({ status, type, period, sort, pageSize, src: srcSel, view }))
     } catch { /* ignore */ }
-  }, [status, type, period, sort, pageSize, srcSel])
+  }, [status, type, period, sort, pageSize, srcSel, view])
 
-  useEffect(() => setPage(0), [year, q, status, type, city, month, startMonth, etime, hasRep, period, flag, sort, pageSize, src, payF])
+  useEffect(() => setPage(0), [year, q, scope, chkF, status, type, city, month, startMonth, etime, hasRep, period, flag, sort, pageSize, src, payF])
 
   useEffect(() => {
     if (!toast) return
@@ -189,10 +198,17 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
   const cities = useMemo(() => uniq(rows.map(r => r.city)), [rows])
   const events = useMemo(() => uniq(rows.map(r => r.event_name)), [rows])
   const today = todayISO()
+  /** Автоматичний чекліст кожного запуску року */
+  const checks = useMemo(() => new Map(rows.map(r => [r.id, launchChecks(r, today)])), [rows, today])
   /** Чи проходить рядок усі фільтри; skip — фільтр, який не враховувати (для варіантів цього ж фільтра). */
   const passes = useMemo(() => {
     const terms = parseTerms(q)
     return (r: Launch, skip?: Facet) => {
+      if (scope && !scope.ids.has(r.id)) return false
+      if (chkF) {
+        const cs = checks.get(r.id) ?? []
+        if (!(chkF === 'bad' ? checkBad(cs) : checkIssues(cs)).length) return false
+      }
       if (status && r.status !== status) return false
       if (src && sourceGroup(r.source) !== src) return false
       if (skip !== 'type' && type && r.campaign_type !== type) return false
@@ -217,7 +233,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       }
       return true
     }
-  }, [q, status, src, type, city, month, startMonth, etime, hasRep, reports.byLaunch, period, flag, today, payF, payCfg.enabled])
+  }, [q, scope, chkF, checks, status, src, type, city, month, startMonth, etime, hasRep, reports.byLaunch, period, flag, today, payF, payCfg.enabled])
   // Варіанти кожного фільтра — лише ті, що існують серед запусків, які проходять УСІ ІНШІ фільтри
   // («Майбутні» → у «Місяць запуску» лише місяці, коли запускали ще не минулі події). Поруч — кількість запусків.
   const facets = useMemo(() => {
@@ -279,6 +295,15 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     return out
   }, [rows, passes, sort])
 
+  const chkIssue = useMemo(() => {
+    let bad = 0, warn = 0
+    for (const r of filtered) {
+      const cs = checks.get(r.id) ?? []
+      if (checkBad(cs).length) bad++
+      else if (checkIssues(cs).length) warn++
+    }
+    return { bad, warn }
+  }, [filtered, checks])
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const visible = filtered.slice(page * pageSize, page * pageSize + pageSize)
   // Продажі по подіях з усіх запусків: квитки події — один раз, витрати — усіх її запусків
@@ -531,11 +556,13 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       : <span className="muted">—</span>
   }
 
-  const activeFilters = [status, type, city, month, startMonth, etime, hasRep, flag, src, payCfg.enabled && payF].filter(Boolean).length + (period !== 'all' ? 1 : 0)
+  const activeFilters = [scope, chkF, status, type, city, month, startMonth, etime, hasRep, flag, src, payCfg.enabled && payF].filter(Boolean).length + (period !== 'all' ? 1 : 0)
 
   /** Активні фільтри людською мовою — для шапки експортованих файлів */
   const filterLabels = () => [
     q.trim() && `пошук «${q.trim()}»`,
+    ...(scope?.labels ?? []),
+    chkF && (chkF === 'bad' ? 'чекліст: лише розбіжності' : 'чекліст: бракує даних або розбіжність'),
     src && `таблиця: ${groupLabel(src)}`,
     status && `статус: ${status === 'в показе' ? 'в показі' : status}`,
     type && `тип РК: ${type}`,
@@ -570,7 +597,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
     }
   }
   const resetFilters = () => {
-    setStatus(''); setType(''); setCity(''); setMonth(''); setStartMonth(''); setEtime(''); setHasRep(''); setPeriod('all'); setFlag(''); setSrc(''); setPayF(''); setQ('')
+    setScope(null); setChkF(''); setStatus(''); setType(''); setCity(''); setMonth(''); setStartMonth(''); setEtime(''); setHasRep(''); setPeriod('all'); setFlag(''); setSrc(''); setPayF(''); setQ('')
   }
 
   const Th = ({ k, children, className, tip }: { k: SortKey; children: React.ReactNode; className?: string; tip?: string }) => (
@@ -591,7 +618,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
             {!loading && lastSync && <span className="hide-sm"> · витрати з Meta: {fmtDateTime(lastSync)}</span>}</p>
         </div>
         <div className="head-actions">
-          <ExportMenu count={filtered.length} busy={exporting} onPick={exportAs} />
+          <ExportMenu count={filtered.length} busy={exporting} onPick={exportAs} filters={filterLabels()} />
           {payCfg.enabled && (
             <button className="btn" onClick={() => setShowPay(true)} aria-label="Оплата за запуски" title="Оплата за запуски: виставити рахунок, позначити оплату (за поточними фільтрами)">
               <Icon name="wallet" /><span>Оплати</span>
@@ -655,6 +682,11 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
               {p === 'all' ? 'Усі' : p === 'upcoming' ? 'Майбутні' : 'Минулі'}
             </button>
           ))}
+        </div>
+        <div className="seg" role="group" aria-label="Вигляд">
+          <button className={view === 'table' ? 'on' : ''} aria-pressed={view === 'table'} onClick={() => setView('table')}>Таблиця</button>
+          <button className={view === 'check' ? 'on' : ''} aria-pressed={view === 'check'} onClick={() => setView('check')}
+            title="Чекліст: дата, час, місто, зал, URL, бюджет і статус Meta по кожному запуску; розбіжності — червоним">Чекліст</button>
         </div>
         <button className={'btn filters-toggle' + (activeFilters ? ' has' : '')} onClick={() => setShowFilters(v => !v)}>
           <Icon name="filter" />Фільтри{activeFilters ? ` · ${activeFilters}` : ''}
@@ -746,6 +778,13 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
       )}
 
       <div className="stat-tiles" aria-label="Підсумки за відфільтрованими запусками">
+        <button type="button" className={'stat-tile compact st-click' + (chkIssue.bad ? ' st-bad' : '')} aria-pressed={chkF === 'bad'}
+          onClick={() => { setView('check'); setChkF(chkF === 'bad' ? '' : 'bad') }}
+          title={`Автоматичний чекліст за відфільтрованими запусками:\nз розбіжностями (червоне) — ${fmtNum(chkIssue.bad)}\nбракує даних (жовте) — ${fmtNum(chkIssue.warn)}\nНатисніть, щоб показати лише запуски з розбіжностями`}>
+          <span className="st-label">Розбіжності</span>
+          <b className="st-value">{fmtNum(chkIssue.bad)}</b>
+          <span className="st-note">{chkIssue.warn ? `ще ${fmtNum(chkIssue.warn)} без частини даних` : 'чекліст'}</span>
+        </button>
         <div className="stat-tile compact" title="Скільки подій зараз у показі (статус «в показі») серед відфільтрованих">
           <span className="st-label">У показі</span>
           <b className="st-value">{fmtNum(sums.active)}</b>
@@ -798,7 +837,10 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
         <span className="muted">Наведіть на значення чи заголовок колонки — з’явиться пояснення</span>
       </div>
 
+      {view === 'check' && <ChecklistView rows={visible} checks={checks} loading={loading} chkF={chkF} setChkF={setChkF} onOpen={openRow} />}
+
       {/* Десктоп: таблиця */}
+      {view === 'table' && <>
       <div className="table-wrap card">
         <table className="grid-table">
           <thead>
@@ -945,6 +987,7 @@ export default function Launches({ rows: allRows, loading, canEdit, update, upda
         })}
         {!loading && visible.length === 0 && <li className="empty-table">Нічого не знайдено за цими фільтрами.</li>}
       </ul>
+      </>}
 
       <div className="pager">
         <button className="btn icon-only" disabled={page === 0} onClick={() => setPage(p => p - 1)} aria-label="Попередня сторінка"><Icon name="arrowLeft" /></button>
@@ -1059,5 +1102,64 @@ function CardLink({ id, no, prefix = '' }: { id: number; no: string | number; pr
     <a className="card-link" href={cardHref(id)} onClick={e => e.stopPropagation()} aria-label={`Відкрити картку події, запуск №${no}`} title="Відкрити картку події">
       {prefix}{no}<Icon name="arrowRight" size={14} />
     </a>
+  )
+}
+
+const CHK_ICON: Record<Check['state'], string> = { ok: '✓', warn: '!', bad: '✕', na: '–' }
+
+/** Автоматичний чекліст: рядок — запуск, колонки — перевірки; червоне — розбіжність, жовте — бракує даних. */
+function ChecklistView({ rows, checks, loading, chkF, setChkF, onOpen }: {
+  rows: Launch[]; checks: Map<number, Check[]>; loading: boolean
+  chkF: '' | 'issues' | 'bad'; setChkF: (v: '' | 'issues' | 'bad') => void
+  onOpen: (r: Launch, el: HTMLElement) => void
+}) {
+  return (
+    <section className="card chk-card">
+      <div className="card-head">
+        <h3>Чекліст запусків</h3>
+        <div className="seg" role="group" aria-label="Які запуски показати">
+          <button className={chkF === '' ? 'on' : ''} onClick={() => setChkF('')}>Усі</button>
+          <button className={chkF === 'issues' ? 'on' : ''} onClick={() => setChkF('issues')}>Є що перевірити</button>
+          <button className={chkF === 'bad' ? 'on' : ''} onClick={() => setChkF('bad')}>Лише розбіжності</button>
+        </div>
+        <span className="muted small chk-legend"><i className="chk-dot ok" /> гаразд <i className="chk-dot warn" /> бракує даних <i className="chk-dot bad" /> розбіжність · рядок відкриває картку</span>
+      </div>
+      <div className="chk-scroll">
+        <table className="chk-table">
+          <thead>
+            <tr>
+              <th className="chk-ev">Запуск</th>
+              {CHECK_COLS.map(c => <th key={c.key} title={c.tip}>{c.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => {
+              const cs = checks.get(r.id) ?? []
+              const bad = checkBad(cs).length
+              return (
+                <tr key={r.id} className={bad ? 'has-bad' : ''} tabIndex={0} onClick={e => onOpen(r, e.currentTarget)}
+                  onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(r, e.currentTarget) } }}>
+                  <td className="chk-ev">
+                    <b>№{launchNo(r)}</b> <span className="chk-name">{r.event_name || 'без назви'}</span>
+                    <span className="muted small">{[r.campaign_type, r.status === 'в показе' ? 'в показі' : r.status].filter(Boolean).join(' · ')}</span>
+                  </td>
+                  {CHECK_COLS.map(c => {
+                    const k = cs.find(x => x.key === c.key)
+                    const st = k?.state ?? 'na'
+                    return (
+                      <td key={c.key} className={'chk ' + st} title={`${c.label}: ${k?.text ?? ''}`}>
+                        <span className="chk-ic" aria-label={st === 'ok' ? 'гаразд' : st === 'bad' ? 'розбіжність' : st === 'warn' ? 'бракує даних' : 'не стосується'}>{CHK_ICON[st]}</span>
+                        <span className="chk-tx">{k?.text}</span>
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {!loading && rows.length === 0 && <div className="empty-table">{chkF ? 'Розбіжностей немає — усе заповнено.' : 'Нічого не знайдено за цими фільтрами.'}</div>}
+      </div>
+    </section>
   )
 }

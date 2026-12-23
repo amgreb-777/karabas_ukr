@@ -290,7 +290,8 @@ export default function Analytics() {
             {kpi('Сесії з Meta', fmtNum(rep.meta_totals.sessions), rep.meta_totals.sessions, undefined, `${pct(rep.meta_totals.sessions, t!.sessions)} усіх сесій`)}
             {kpi('Покупки з Meta', fmtNum(rep.meta_totals.purchases), rep.meta_totals.purchases, undefined, `конверсія ${pct(rep.meta_totals.purchases, rep.meta_totals.sessions, 2)}`)}
             {kpi('Дохід з Meta', uahShort(rep.meta_totals.revenue), rep.meta_totals.revenue, undefined, `${pct(metaShare, 1)} усього доходу`)}
-            {kpi('Кампаній Meta', fmtNum(rep.meta_matched.all), rep.meta_matched.all, undefined, `${fmtNum(rep.meta_matched.campaigns)} прив'язано до запусків`)}
+            {kpi('ROAS Meta за GA4', lt.sp ? NUM2.format(lt.r / lt.sp) + '×' : '—', lt.sp ? lt.r / lt.sp : 0, undefined,
+              lt.sp ? `дохід GA4 ${uahShort(lt.r)} / витрати Meta ${uahShort(lt.sp)} · ${fmtNum(rep.meta_matched.campaigns)} з ${fmtNum(rep.meta_matched.all)} кампаній прив'язано до запусків` : `${fmtNum(rep.meta_matched.campaigns)} з ${fmtNum(rep.meta_matched.all)} кампаній прив'язано до запусків`)}
           </section>
           <p className="muted small an-note">
             Останній дотик за даними GA4 (utm_source target, fb, ig, an, th або канал Paid Social). Покупки, що відбулися після
