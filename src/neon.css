@@ -144,5 +144,7 @@
 /* Відтінок валюти лишаємо лише смужкою й перемикачем — фон теми не змінюємо */
 :root[data-look='neon'][data-currency] { --bg: #0b0a1a; --surface-2: rgba(255, 255, 255, .06); }
 
-/* Неон — єдиний вигляд, перемикач світлої/темної теми не потрібен */
-:root[data-look='neon'] .theme-btn, :root[data-look='neon'] .corner-theme { display: none; }
+/* Картка зі скляним фоном (backdrop-filter) тримає свої випадні списки всередині себе,
+   тож наступні картки малювалися поверх них. Картку з відкритим списком піднімаємо над сусідами. */
+:root[data-look='neon'] .card:has(.mp-pop, [aria-expanded='true']),
+:root[data-look='neon'] .card:focus-within { position: relative; z-index: 40; }

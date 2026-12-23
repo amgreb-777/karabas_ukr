@@ -10,13 +10,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>Карабас · Запуски</title>
     <script>
-      // Вигляд «Неон» — для всіх користувачів
-      document.documentElement.dataset.look = 'neon'
-      // Тема, вибрана перемикачем, — до першого кадру, щоб не блимало
+      // Вигляд до першого кадру, щоб не блимало: «Неон» за замовчуванням або світлий, якщо його вибрано
       try {
-        var t = localStorage.getItem('theme')
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
-      } catch (e) {}
+        if (localStorage.getItem('look') === 'light') document.documentElement.dataset.theme = 'light'
+        else document.documentElement.dataset.look = 'neon'
+      } catch (e) { document.documentElement.dataset.look = 'neon' }
     </script>
   </head>
   <body>
