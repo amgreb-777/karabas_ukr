@@ -1,49 +1,49 @@
 import { useEffect, useState } from 'react'
 
-export type Theme = 'light' | 'dark'
-const KEY = 'theme'
-const ORDER: Theme[] = ['light', 'dark']
-export const THEME_LABEL: Record<Theme, string> = { light: 'світла', dark: 'темна' }
-const BAR: Record<Theme, string> = { light: '#f6f5f2', dark: '#121212' }
+/** Вигляд інтерфейсу: «Неон» (темний, за замовчуванням) або світлий. */
+export type Theme = 'neon' | 'light'
+const KEY = 'look' // останній вибір у цьому браузері — для першого кадру до входу
+const userKey = (uid: string) => `look:${uid}`
+export const THEME_LABEL: Record<Theme, string> = { neon: 'темна «Неон»', light: 'світла' }
+const BAR: Record<Theme, string> = { neon: '#0b0a1a', light: '#f6f5f2' }
 
-function stored(): Theme | null {
+function read(key: string): Theme | null {
   try {
-    const v = localStorage.getItem(KEY)
-    return ORDER.includes(v as Theme) ? (v as Theme) : null
+    const v = localStorage.getItem(key)
+    return v === 'neon' || v === 'light' ? v : null
   } catch {
     return null
   }
 }
+function write(key: string, v: Theme) {
+  try { localStorage.setItem(key, v) } catch { /* ignore */ }
+}
 
-const systemDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
+export function applyTheme(t: Theme) {
+  const root = document.documentElement
+  if (t === 'neon') { root.dataset.look = 'neon'; delete root.dataset.theme }
+  else { delete root.dataset.look; root.dataset.theme = 'light' }
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', BAR[t]))
+}
 
-/** Тема інтерфейсу: вибрана вручну (зберігається в браузері) або системна, поки нічого не вибрано. */
-export function useTheme() {
-  const [chosen, setChosen] = useState<Theme | null>(stored)
-  const [sys, setSys] = useState<Theme>(() => (systemDark() ? 'dark' : 'light'))
+/** Вибір теми запам'ятовується окремо для кожного користувача (у цьому браузері); до входу — останній вибір. */
+export function useTheme(userId?: string) {
+  const [theme, setTheme] = useState<Theme>(() => read(KEY) ?? 'neon')
 
+  // Після входу — тема саме цього користувача
   useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
-    if (!mq) return
-    const on = () => setSys(mq.matches ? 'dark' : 'light')
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
+    if (!userId) return
+    const t = read(userKey(userId))
+    if (t) { setTheme(t); write(KEY, t) }
+  }, [userId])
 
-  const theme = chosen ?? sys
-  useEffect(() => {
-    const root = document.documentElement
-    if (chosen) root.dataset.theme = chosen
-    else delete root.dataset.theme
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', BAR[theme]))
-  }, [chosen, theme])
+  useEffect(() => { applyTheme(theme) }, [theme])
 
+  const next: Theme = theme === 'neon' ? 'light' : 'neon'
   const cycle = () => {
-    const next = ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length]
-    setChosen(next)
-    try {
-      localStorage.setItem(KEY, next)
-    } catch { /* ignore */ }
+    setTheme(next)
+    write(KEY, next)
+    if (userId) write(userKey(userId), next)
   }
-  return { theme, next: ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length], cycle }
+  return { theme, next, cycle }
 }

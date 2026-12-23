@@ -62,7 +62,7 @@ export default function App() {
   const [changingPw, setChangingPw] = useState(false)
   const [intent, setIntent] = useState<LaunchesIntent | null>(null)
   const [activityUser, setActivityUser] = useState<string>('')
-  const ui = useTheme()
+  const ui = useTheme(session?.user.id)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -115,7 +115,7 @@ export default function App() {
       aria-label={`Тема: ${THEME_LABEL[ui.theme]}. Перемкнути на ${THEME_LABEL[ui.next]}`}
       onClick={ui.cycle}
     >
-      <Icon name={ui.theme === 'light' ? 'sun' : 'moon'} />
+      <Icon name={ui.theme === 'light' ? 'moon' : 'sun'} />
     </button>
   )
 
