@@ -474,7 +474,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
             <AttentionItem tone="serious" count={attention.noReport.length} title="Без звіту (події за останні 30 днів)" items={attention.noReport}
               onOpen={id => onOpenLaunches({ openId: id })} onShowAll={() => onOpenLaunches({ status: '', period: 'past', flag: 'not_reported' })} />
           </div>
-          <button className="btn small" onClick={openTable}>Відкрити таблицю запусків <Icon name="arrowRight" size={16} /></button>
+          <button className="btn small" onClick={openTable} title="Відкрити таблицю «Запуски» з усіма фільтрами дашборда">{filtersOn ? `Таблиця з фільтрами дашборда · ${fmtNum(scoped.length)}` : 'Відкрити таблицю запусків'} <Icon name="arrowRight" size={16} /></button>
         </section>
       )}
 

@@ -1678,7 +1678,7 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
 .chk-ev { min-width: 220px; max-width: 300px; }
 .chk-ev .chk-name { font-weight: 550; }
 .chk-ev .muted { display: block; }
-td.chk { max-width: 170px; }
+td.chk { min-width: 92px; max-width: 170px; }
 .chk-ic { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 800; margin-right: 5px; vertical-align: -2px; flex: none; }
 .chk-tx { overflow-wrap: anywhere; }
 td.chk.ok .chk-ic { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }

@@ -94,8 +94,10 @@ async function getAll(path: string, params: Record<string, string>, token: strin
   out.push(...(body.data ?? []))
   while (body.paging?.next) {
     const res = await fetch(body.paging.next, { signal: AbortSignal.timeout(40_000) })
-    body = await res.json()
-    if (!res.ok || body?.error) break
+    body = await res.json().catch(() => ({}))
+    // Неповний список не зберігаємо як повний: збій на будь-якій сторінці — помилка всього запиту
+    // (попередні збережені оголошення лишаються, у картці показується причина)
+    if (!res.ok || body?.error) throw new MetaError('Meta віддала дані не повністю: ' + (body?.error?.error_user_msg ?? body?.error?.message ?? `HTTP ${res.status}`) + '. Спробуйте оновити ще раз')
     out.push(...(body.data ?? []))
   }
   return out
