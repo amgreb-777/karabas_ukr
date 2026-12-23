@@ -207,13 +207,15 @@ export interface MapFilter {
   organizers: string[]
   regions: string[]
   cities: string[]
+  /** Назви подій */
+  events: string[]
   q: string
   onlySales: boolean
   onlySpend: boolean
 }
 
 export const EMPTY_FILTER: MapFilter = {
-  metric: 'spend', period: '', from: '', to: '', budget: [], types: [], statuses: [], meta: [], organizers: [], regions: [], cities: [], q: '', onlySales: false, onlySpend: false,
+  metric: 'spend', period: '', from: '', to: '', budget: [], types: [], statuses: [], meta: [], organizers: [], regions: [], cities: [], events: [], q: '', onlySales: false, onlySpend: false,
 }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
@@ -234,6 +236,9 @@ export function periodRange(f: MapFilter, today = new Date()): [string, string] 
   }
 }
 
+/** Назва події для фільтра: без зайвих пробілів (регістр лишаємо, як у таблиці). */
+export const eventName = (l: Launch) => (l.event_name ?? '').replace(/\s+/g, ' ').trim()
+
 export const metaLabel = (l: Launch) => metaShort(l.meta_status)?.label ?? 'Без статусу Meta'
 
 /** Чи проходить запуск фільтри рівня запуску (без дати, міста, регіону, організатора — це рівень частини). */
@@ -242,6 +247,7 @@ export function launchPasses(l: Launch, f: MapFilter, terms: string[]): boolean 
   if (f.types.length && !f.types.includes(l.campaign_type ?? '')) return false
   if (f.statuses.length && !f.statuses.includes(l.status)) return false
   if (f.meta.length && !f.meta.includes(metaLabel(l))) return false
+  if (f.events.length && !f.events.includes(eventName(l))) return false
   if (terms.length) {
     const hay = [launchNo(l), l.event_name, l.venue, l.city, l.campaign_type, l.adset_id].join(' ').toLowerCase()
     if (!terms.every(t => hay.includes(t))) return false
@@ -261,4 +267,4 @@ export function partPasses(p: Part, f: MapFilter, range: [string, string]): bool
 }
 
 export const filterCount = (f: MapFilter) =>
-  [f.period, f.budget.length, f.types.length, f.statuses.length, f.meta.length, f.organizers.length, f.regions.length, f.cities.length, f.q.trim(), f.onlySales, f.onlySpend].filter(Boolean).length
+  [f.period, f.budget.length, f.types.length, f.statuses.length, f.meta.length, f.organizers.length, f.regions.length, f.cities.length, f.events.length, f.q.trim(), f.onlySales, f.onlySpend].filter(Boolean).length

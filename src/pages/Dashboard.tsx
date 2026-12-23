@@ -10,6 +10,10 @@ import { BUDGET_CATEGORIES, budgetCategory } from '../lib/budget'
 import { useAccountSpend } from '../lib/accountSpend'
 import { useMyAccess } from '../lib/myAccess'
 import { groupLabel, launchYear, sourceGroup, sourceGroups, useSheets } from '../lib/sheets'
+import MultiPick, { type PickOption } from '../components/MultiPick'
+import { loadGeoPack, type GeoPack } from '../lib/geo/pack'
+import { isEU } from '../lib/brand'
+import { eventName } from '../lib/salesMap'
 
 function group(rows: Launch[], key: (l: Launch) => string | null, val: (l: Launch) => number = () => 1) {
   const m = new Map<string, number>()
@@ -23,10 +27,14 @@ function group(rows: Launch[], key: (l: Launch) => string | null, val: (l: Launc
 
 const PREFS_KEY = 'dashboard-prefs'
 type Src = string
-type Filters = { yearSel: string; month: string; type: string; city: string | null; src: Src }
+type Filters = { yearSel: string; month: string; type: string; cities: string[]; events: string[]; countries: string[]; src: Src }
+const NO_COUNTRY = 'Країну не визначено'
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 function loadPrefs(): Partial<Filters> {
   try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
+    const v = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')
+    // Раніше місто було одне (city) — переносимо в список
+    return { ...v, cities: v.cities ? arr(v.cities) : v.city ? [String(v.city)] : [], events: arr(v.events), countries: arr(v.countries) }
   } catch {
     return {}
   }
@@ -48,16 +56,42 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   const rows = useMemo(() => (year ? allRows.filter(r => String(launchYear(r)) === year) : allRows), [allRows, year])
   const [month, setMonth] = useState<string>(prefs.month ?? '')
   const [type, setType] = useState<string>(prefs.type ?? '')
-  const [city, setCity] = useState<string | null>(prefs.city ?? null)
+  const [cities, setCities] = useState<string[]>(prefs.cities ?? [])
+  const [events, setEvents] = useState<string[]>(prefs.events ?? [])
+  const [countries, setCountries] = useState<string[]>(prefs.countries ?? [])
+  // Одне вибране місто — його підсвічують графіки; клік по місту в графіку вибирає лише його
+  const city = cities.length === 1 ? cities[0] : null
+  const setCity = (c: string | null) => setCities(c ? [c] : [])
+  // Країну визначаємо за містом через довідник міст мапи (завантажується окремо, не гальмує перший показ)
+  const [pack, setPack] = useState<GeoPack | null>(null)
+  useEffect(() => { loadGeoPack(isEU).then(setPack, () => {}) }, [])
+  const regionName = useMemo(() => new Map((pack?.regions ?? []).map(r => [r.id, r.name])), [pack])
+  const countryOf = useMemo(() => {
+    const cache = new Map<string, string>()
+    return (r: Launch): string => {
+      const k = r.city ?? ''
+      let c = cache.get(k)
+      if (c == null) {
+        const hit = pack?.match(r.city)
+        c = !hit ? NO_COUNTRY : pack!.id === 'ua' ? 'Україна' : (hit.region && regionName.get(hit.region)) || NO_COUNTRY
+        cache.set(k, c)
+      }
+      return c
+    }
+  }, [pack, regionName])
+  // Фільтри «де і що»: подія, країна, місто
+  const evOk = (r: Launch) => !events.length || events.includes(eventName(r))
+  const coOk = (r: Launch) => !countries.length || !pack || countries.includes(countryOf(r))
+  const place = (r: Launch) => evOk(r) && coOk(r) && (!cities.length || cities.includes(r.city ?? ''))
   // «Скинути» можна скасувати протягом кількох секунд
   const [undo, setUndo] = useState<Filters | null>(null)
 
   // Фільтри зберігаються між переходами на інші вкладки
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ yearSel, month, type, city, src: srcSel }))
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ yearSel, month, type, cities, events, countries, src: srcSel }))
     } catch { /* ignore */ }
-  }, [yearSel, month, type, city, srcSel])
+  }, [yearSel, month, type, cities, events, countries, srcSel])
 
   useEffect(() => {
     if (!undo) return
@@ -66,12 +100,12 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   }, [undo])
 
   const resetFilters = () => {
-    setUndo({ yearSel, month, type, city, src })
-    setMonth(''); setType(''); setCity(null); setSrc('')
+    setUndo({ yearSel, month, type, cities, events, countries, src })
+    setMonth(''); setType(''); setCities([]); setEvents([]); setCountries([]); setSrc('')
   }
   const restoreFilters = () => {
     if (!undo) return
-    setYearSel(undo.yearSel); setMonth(undo.month); setType(undo.type); setCity(undo.city); setSrc(undo.src)
+    setYearSel(undo.yearSel); setMonth(undo.month); setType(undo.type); setCities(undo.cities); setEvents(undo.events); setCountries(undo.countries); setSrc(undo.src)
     setUndo(null)
   }
   const lastSync = useMemo(() => rawRows.reduce<string | null>((m, r) => (r.spent_synced_at && (!m || r.spent_synced_at > m) ? r.spent_synced_at : m), null), [rawRows])
@@ -88,7 +122,8 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
     if (type && !types.includes(type)) setType('')
   }, [allRows.length, months, types, month, type, years, yearSel])
 
-  const base = useMemo(() => rows.filter(r => (!type || r.campaign_type === type) && (!city || r.city === city)), [rows, type, city])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const base = useMemo(() => rows.filter(r => (!type || r.campaign_type === type) && place(r)), [rows, type, cities, events, countries, countryOf])
   const scoped = useMemo(() => base.filter(r => !month || monthKey(r.start_date) === month), [base, month])
   // Варіанти у списках — лише ті, що існують з урахуванням інших фільтрів, з кількістю запусків
   const count = (list: (string | null)[], selected: string) => {
@@ -98,7 +133,28 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'uk'))
   }
   const monthOpts = useMemo(() => count(base.map(r => monthKey(r.start_date)), month), [base, month])
-  const typeOpts = useMemo(() => count(rows.filter(r => (!city || r.city === city) && (!month || monthKey(r.start_date) === month)).map(r => r.campaign_type), type), [rows, city, month, type])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const typeOpts = useMemo(() => count(rows.filter(r => place(r) && (!month || monthKey(r.start_date) === month)).map(r => r.campaign_type), type), [rows, cities, events, countries, countryOf, month, type])
+
+  // Варіанти подій, міст і країн — з урахуванням року, таблиці, місяця й типу РК, з кількістю запусків
+  const pickOpts = useMemo(() => {
+    const list = rows.filter(r => (!type || r.campaign_type === type) && (!month || monthKey(r.start_date) === month))
+    const opts = (get: (r: Launch) => string, sel: string[], other: (r: Launch) => boolean): PickOption[] => {
+      const m = new Map<string, number>()
+      for (const r of list) { if (!other(r)) continue; const v = get(r); if (v) m.set(v, (m.get(v) ?? 0) + 1) }
+      for (const v of sel) if (!m.has(v)) m.set(v, 0)
+      return [...m].map(([value, n]) => ({ value, label: value, count: n })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'uk'))
+    }
+    const ciOk = (r: Launch) => !cities.length || cities.includes(r.city ?? '')
+    return {
+      events: opts(eventName, events, r => coOk(r) && ciOk(r)),
+      cities: opts(r => r.city ?? '', cities, r => evOk(r) && coOk(r)),
+      countries: pack ? opts(countryOf, countries, r => evOk(r) && ciOk(r)) : [],
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, type, month, cities, events, countries, countryOf, pack])
+  // Країна — лише коли їх кілька (в українському просторі всі події в Україні)
+  const showCountries = pickOpts.countries.filter(o => o.value !== NO_COUNTRY).length > 1 || countries.length > 0
 
   const today = todayISO()
   const acc = useAccountSpend()
@@ -153,7 +209,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
 
   // Витрати по роках запуску (дата старту РК) — з урахуванням фільтрів типу РК і міста, але по всіх роках
   const spentByYear = useMemo(() => {
-    const list = allRows.filter(r => (!type || r.campaign_type === type) && (!city || r.city === city))
+    const list = allRows.filter(r => (!type || r.campaign_type === type) && place(r))
     const m = new Map<number, { spent: number; withSpent: number; total: number }>()
     for (const r of list) {
       const y = launchYear(r)
@@ -164,7 +220,8 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
     }
     const items = [...m.entries()].sort((a, b) => a[0] - b[0]).map(([y, v]) => ({ year: y, ...v }))
     return { items, sum: items.reduce((s, i) => s + i.spent, 0), max: Math.max(1, ...items.map(i => i.spent)) }
-  }, [allRows, type, city])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allRows, type, cities, events, countries, countryOf])
 
   // Витрати за категоріями бюджету по місяцях старту РК (стовпчики з накопиченням)
   const budgetByMonth = useMemo(() => {
@@ -186,13 +243,14 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   }, [base, months])
 
   const topCities: Datum[] = useMemo(() => {
-    const m = group(rows.filter(r => (!type || r.campaign_type === type) && (!month || monthKey(r.start_date) === month)), r => r.city)
+    const m = group(rows.filter(r => (!type || r.campaign_type === type) && (!month || monthKey(r.start_date) === month) && evOk(r) && coOk(r)), r => r.city)
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => ({ key: k, label: k, value: v }))
-  }, [rows, type, month])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, type, month, events, countries, countryOf])
 
   // Витрати Meta по містах (фільтр міста не застосовуємо, щоб обране місто підсвічувалось серед інших)
   const spentByCity = useMemo(() => {
-    const list = rows.filter(r => r.spent_usd != null && (!type || r.campaign_type === type) && (!month || monthKey(r.start_date) === month))
+    const list = rows.filter(r => r.spent_usd != null && (!type || r.campaign_type === type) && (!month || monthKey(r.start_date) === month) && evOk(r) && coOk(r))
     const sum = group(list, r => r.city, r => r.spent_usd ?? 0)
     const cnt = group(list, r => r.city)
     const all = [...sum.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
@@ -202,7 +260,8 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
       hint: `${fmtNum(cnt.get(k) ?? 0)} запусків · ${total ? ((v / total) * 100).toFixed(1).replace('.', ',') : 0}% витрат`,
     }))
     return { top, cities: all.length, total }
-  }, [rows, type, month])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, type, month, events, countries, countryOf])
 
   // Витрати Meta за категоріями бюджету (організатор / ТЕАТР.ОРГ / Карабас / іміджева)
   const spentByBudget = useMemo(() => {
@@ -263,7 +322,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
 
   if (loading && !rawRows.length) return <div className="splash inline"><div className="spinner" /></div>
 
-  const filtersOn = month || type || city || src
+  const filtersOn = month || type || cities.length || events.length || countries.length || src
   // Таблиця «Запуски» відкривається з тими самими фільтрами, щоб не експортувати зайві рядки
   const openTable = () => onOpenLaunches({
     fromDashboard: { year, count: scoped.length },
@@ -312,17 +371,17 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
             </select>
           </label>
         )}
-        {city && (
-          <button className="chip" onClick={() => setCity(null)}>{city}<Icon name="close" size={14} /></button>
-        )}
+        <MultiPick label="Події" allText="Усі події" options={pickOpts.events} value={events} onChange={setEvents} icon="ticket" />
+        <MultiPick label="Міста" allText="Усі міста" options={pickOpts.cities} value={cities} onChange={setCities} icon="search" />
+        {showCountries && <MultiPick label="Країни" allText="Усі країни" options={pickOpts.countries} value={countries} onChange={setCountries} icon="filter" />}
         {filtersOn ? (
           <button className="btn ghost small" onClick={resetFilters}>Скинути</button>
         ) : undo ? (
           <button className="btn ghost small" onClick={restoreFilters}><Icon name="arrowLeft" size={16} />Повернути фільтри</button>
         ) : null}
         <span className="filter-hint muted small">Клік по стовпчику чи рядку графіка теж фільтрує</span>
-        <button className="btn small filter-open" onClick={openTable} title="Відкрити таблицю «Запуски» з тими самими фільтрами (таблиця, місяць запуску, тип РК, місто)">
-          {filtersOn ? `Ці ${fmtNum(scoped.length)} у таблиці` : 'Відкрити таблицю'}<Icon name="arrowRight" size={16} />
+        <button className="btn small filter-open" onClick={openTable} title={events.length || countries.length || cities.length > 1 ? 'Відкрити таблицю «Запуски» з фільтрами таблиці, місяця запуску, типу РК і одного міста (події, країни й кілька міст таблиця не переносить)' : 'Відкрити таблицю «Запуски» з тими самими фільтрами (таблиця, місяць запуску, тип РК, місто)'}>
+          {filtersOn && !(events.length || countries.length || cities.length > 1) ? `Ці ${fmtNum(scoped.length)} у таблиці` : 'Відкрити таблицю'}<Icon name="arrowRight" size={16} />
         </button>
       </div>
 
@@ -375,7 +434,7 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
         <div className="card">
           <div className="card-head">
             <h3>По роках, {curLabel()}</h3>
-            <span className="muted small">разом {fmtMoney(Math.round(spentByYear.sum))}{type || city ? ' · з урахуванням фільтрів' : ''}</span>
+            <span className="muted small">разом {fmtMoney(Math.round(spentByYear.sum))}{type || cities.length || events.length || countries.length ? ' · з урахуванням фільтрів' : ''}</span>
           </div>
           <ul className="year-spend">
             {spentByYear.items.map(i => (

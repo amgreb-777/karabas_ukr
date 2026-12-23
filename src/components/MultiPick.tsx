@@ -37,6 +37,14 @@ export default function MultiPick({ label, allText, options, value, onChange, ic
   }, [options, q])
 
   const sel = new Set(value)
+  // Довгі списки (сотні подій) — малюємо перші LIMIT, вибрані завжди зверху; решту знаходить пошук
+  const LIMIT = 300
+  const visible = useMemo(() => {
+    if (shown.length <= LIMIT) return shown
+    const chosen = shown.filter(o => sel.has(o.value))
+    return [...chosen, ...shown.filter(o => !sel.has(o.value)).slice(0, Math.max(0, LIMIT - chosen.length))]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, value])
   const summary = value.length === 0
     ? allText
     : value.length === 1
@@ -57,7 +65,7 @@ export default function MultiPick({ label, allText, options, value, onChange, ic
             <input className="mp-search" placeholder="Пошук…" value={q} onChange={e => setQ(e.target.value)} autoFocus aria-label={'Пошук: ' + label} />
           )}
           <div className="mp-list" role="group" aria-label={label}>
-            {shown.map(o => (
+            {visible.map(o => (
               <label key={o.value} className="mp-opt">
                 <input type="checkbox" checked={sel.has(o.value)} onChange={() => toggle(o.value)} />
                 <span className="mp-lbl">{o.label}</span>
@@ -65,6 +73,7 @@ export default function MultiPick({ label, allText, options, value, onChange, ic
               </label>
             ))}
             {!shown.length && <p className="muted small mp-none">Нічого не знайдено</p>}
+            {shown.length > visible.length && <p className="muted small mp-none">Показано {visible.length} з {shown.length} — уточніть пошук</p>}
           </div>
           <div className="mp-foot">
             <button type="button" className="btn ghost small" onClick={() => onChange([])} disabled={!value.length}>Скинути</button>
