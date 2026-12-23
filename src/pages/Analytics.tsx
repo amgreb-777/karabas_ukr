@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { BarList, ColumnChart } from '../components/Charts'
+import Sparkline from '../components/Sparkline'
 import { fmtDate, fmtDateTime, fmtNum, launchNo } from '../lib/format'
 import { kyivDay } from '../lib/accountSpend'
 import { convert, loadRates, ratesLoaded, useMoneyVersion } from '../lib/money'
@@ -221,7 +222,7 @@ export default function Analytics() {
   const prevLabel = `${fmtDate(rep.prev_from, true)}–${fmtDate(rep.prev_to, true)}`
   // Порівнюємо лише з повним попереднім періодом: поки історія GA4 довантажується, частковий дає хибний приріст
   const prevFull = !!p && p.days >= t!.days && t!.days > 0
-  const kpi = (label: string, value: string, cur: number, prev: number | undefined, sub?: string, invert = false) => {
+  const kpi = (label: string, value: string, cur: number, prev: number | undefined, sub?: string, invert = false, spark?: number[]) => {
     const d = prev !== undefined && prevFull ? delta(cur, prev) : null
     return (
       <div className="kpi card">
@@ -233,9 +234,11 @@ export default function Analytics() {
           </span>
         )}
         {sub && <span className="kpi-sub">{sub}</span>}
+        {spark && <Sparkline values={spark} kind={label === 'Сесії' || label === 'Покупки' ? 'bars' : 'line'} />}
       </div>
     )
   }
+  const dly = (f: (d: Report['daily'][number]) => number) => rep.daily.map(f)
 
   const launchTotals = () => rep.launches.reduce((s, r) => {
     const u = spendUah(r)
@@ -254,13 +257,13 @@ export default function Analytics() {
       ) : (
         <>
           <section className="kpis an-kpis">
-            {kpi('Дохід', uahShort(t!.revenue), t!.revenue, p?.revenue)}
-            {kpi('Покупки', fmtNum(t!.purchases), t!.purchases, p?.purchases)}
+            {kpi('Дохід', uahShort(t!.revenue), t!.revenue, p?.revenue, undefined, false, dly(d => Number(d.revenue)))}
+            {kpi('Покупки', fmtNum(t!.purchases), t!.purchases, p?.purchases, undefined, false, dly(d => Number(d.purchases)))}
             {kpi('Квитки', fmtNum(t!.items), t!.items, p?.items)}
-            {kpi('Середній чек', uah(ratio(t!.revenue, t!.purchases)), ratio(t!.revenue, t!.purchases), ratio(p?.revenue ?? 0, p?.purchases ?? 0))}
-            {kpi('Сесії', fmtNum(t!.sessions), t!.sessions, p?.sessions)}
+            {kpi('Середній чек', uah(ratio(t!.revenue, t!.purchases)), ratio(t!.revenue, t!.purchases), ratio(p?.revenue ?? 0, p?.purchases ?? 0), undefined, false, dly(d => ratio(Number(d.revenue), Number(d.purchases))))}
+            {kpi('Сесії', fmtNum(t!.sessions), t!.sessions, p?.sessions, undefined, false, dly(d => Number(d.sessions)))}
             {kpi('Нові користувачі', fmtNum(t!.new_users), t!.new_users, p?.new_users)}
-            {kpi('Конверсія в покупку', pct(t!.purchases, t!.sessions, 2), ratio(t!.purchases, t!.sessions), ratio(p?.purchases ?? 0, p?.sessions ?? 0), 'покупок на 100 сесій')}
+            {kpi('Конверсія в покупку', pct(t!.purchases, t!.sessions, 2), ratio(t!.purchases, t!.sessions), ratio(p?.purchases ?? 0, p?.sessions ?? 0), 'покупок на 100 сесій', false, dly(d => ratio(Number(d.purchases), Number(d.sessions))))}
             {kpi('Залучені сесії', pct(t!.engaged, t!.sessions), ratio(t!.engaged, t!.sessions), ratio(p?.engaged ?? 0, p?.sessions ?? 0), `${dur(ratio(t!.engagement_sec, t!.engaged))} у середньому`)}
           </section>
 
