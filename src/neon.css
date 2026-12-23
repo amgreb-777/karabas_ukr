@@ -74,7 +74,8 @@
 :root[data-look='neon'] .kpis > .kpi:nth-child(4n+3) { --kpi-glow: rgba(120, 100, 255, .32); border-color: rgba(130, 110, 255, .4); background: linear-gradient(160deg, rgba(60, 50, 150, .5), rgba(22, 20, 50, .8) 70%); }
 :root[data-look='neon'] .kpis > .kpi:nth-child(4n) { --kpi-glow: rgba(62, 224, 230, .28); border-color: rgba(62, 224, 230, .35); background: linear-gradient(160deg, rgba(30, 90, 120, .45), rgba(20, 22, 48, .8) 70%); }
 :root[data-look='neon'] .kpi.accent .kpi-value { color: var(--text); }
-:root[data-look='neon'] .kpi-value { font-size: 30px; }
+/* Трохи більші числа лише в головних рядах KPI на широкому екрані; менші розміри (картка запуску, телефон, «немає даних») не чіпаємо */
+@media (min-width: 1181px) { :root[data-look='neon'] .kpis:not(.an-kpis):not(.sm-kpis) > .kpi > .kpi-value:not(.kpi-nodata) { font-size: 30px; } }
 :root[data-look='neon'] .kpi > * { position: relative; z-index: 1; }
 
 /* ---------- графіки: градієнтні стовпчики (градієнти — у <NeonDefs/>) ---------- */

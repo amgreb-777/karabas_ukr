@@ -1631,3 +1631,6 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
   .geo-svg { max-height: none; }
 }
 .sm-warn { display: block; color: var(--warning); }
+
+/* Аналітика на телефоні: суми на кшталт «103,66 млн ₴» мають влазити у вузьку картку */
+@media (max-width: 520px) { .kpis.an-kpis .kpi-value { font-size: 19px; } }
