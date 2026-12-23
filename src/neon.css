@@ -3,7 +3,7 @@
 :root[data-look='neon'] {
   color-scheme: dark;
   --bg: #0b0a1a;
-  --surface: rgba(24, 22, 48, .72);
+  --surface: #17152e; /* суцільний: на ньому липкі заголовки, меню й вікна */
   --surface-solid: #17152e;
   --surface-2: rgba(255, 255, 255, .06);
   --border: rgba(160, 140, 255, .16);
@@ -143,3 +143,6 @@
 
 /* Відтінок валюти лишаємо лише смужкою й перемикачем — фон теми не змінюємо */
 :root[data-look='neon'][data-currency] { --bg: #0b0a1a; --surface-2: rgba(255, 255, 255, .06); }
+
+/* Неон — єдиний вигляд, перемикач світлої/темної теми не потрібен */
+:root[data-look='neon'] .theme-btn, :root[data-look='neon'] .corner-theme { display: none; }
