@@ -10,7 +10,7 @@ import { BUDGET_CATEGORIES } from '../lib/budget'
 import { displayCurrency, fmtMoney, loadRates, ratesLoaded, useMoneyVersion } from '../lib/money'
 import { download, fmtDate, fmtNum, launchNo } from '../lib/format'
 import {
-  EMPTY_FILTER, METRICS, aggregate, emptyAgg, filterCount, launchParts, launchPasses, metaLabel, metricValue, partPasses, periodRange,
+  EMPTY_FILTER, METRICS, aggregate, emptyAgg, filterCount, eventName, launchParts, launchPasses, metaLabel, metricValue, partPasses, periodRange,
   type Agg, type MapFilter, type Metric, type Part,
 } from '../lib/salesMap'
 
@@ -105,6 +105,7 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
       organizers: toOpts(count(p => p.organizers)),
       regions: toOpts(count(p => [p.hit?.region ?? '']), v => regionName.get(v) ?? v),
       cities: toOpts(count(p => [p.hit?.key ?? '']), v => cityLabel.get(v) ?? v),
+      events: toOpts(count(p => [eventName(p.launch)])),
       years,
     }
   }, [parts, regionName])
@@ -298,6 +299,7 @@ export default function SalesMap({ rows, loading }: { rows: Launch[]; loading: b
           )}
           <MultiPick label="Регіони" allText={'Усі ' + (pack?.regionsNoun.toLowerCase() ?? 'регіони')} options={opts.regions} value={f.regions} onChange={v => set('regions', v)} icon="filter" />
           <MultiPick label="Міста" allText="Усі міста" options={opts.cities} value={f.cities} onChange={v => set('cities', v)} icon="search" />
+          <MultiPick label="Події" allText="Усі події" options={opts.events} value={f.events} onChange={v => set('events', v)} icon="ticket" />
           <label className="sm-search">
             <Icon name="search" size={15} />
             <input type="search" placeholder="Подія, зал, № запуску…" value={f.q} onChange={e => set('q', e.target.value)} aria-label="Пошук події, залу чи номера запуску" />
