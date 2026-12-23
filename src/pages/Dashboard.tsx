@@ -66,6 +66,19 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
   const [pack, setPack] = useState<GeoPack | null>(null)
   useEffect(() => { loadGeoPack(isEU).then(setPack, () => {}) }, [])
   const regionName = useMemo(() => new Map((pack?.regions ?? []).map(r => [r.id, r.name])), [pack])
+  // Запуск на всю країну («Німеччина», «Germany») замість міста — теж ця країна
+  const countryByName = useMemo(() => {
+    const m = new Map<string, string>()
+    if (pack?.id !== 'eu') return m
+    let en: Intl.DisplayNames | null = null
+    try { en = new Intl.DisplayNames(['en'], { type: 'region' }) } catch { /* старий браузер */ }
+    for (const r of pack.regions) {
+      m.set(r.name.toLowerCase(), r.name)
+      const e = en?.of(r.id)
+      if (e) m.set(e.toLowerCase(), r.name)
+    }
+    return m
+  }, [pack])
   const countryOf = useMemo(() => {
     const cache = new Map<string, string>()
     return (r: Launch): string => {
@@ -73,12 +86,12 @@ export default function Dashboard({ rows: rawRows, loading, onOpenLaunches }: { 
       let c = cache.get(k)
       if (c == null) {
         const hit = pack?.match(r.city)
-        c = !hit ? NO_COUNTRY : pack!.id === 'ua' ? 'Україна' : (hit.region && regionName.get(hit.region)) || NO_COUNTRY
+        c = !hit ? countryByName.get(k.trim().toLowerCase()) ?? NO_COUNTRY : pack!.id === 'ua' ? 'Україна' : (hit.region && regionName.get(hit.region)) || NO_COUNTRY
         cache.set(k, c)
       }
       return c
     }
-  }, [pack, regionName])
+  }, [pack, regionName, countryByName])
   // Фільтри «де і що»: подія, країна, місто
   const evOk = (r: Launch) => !events.length || events.includes(eventName(r))
   const coOk = (r: Launch) => !countries.length || !pack || countries.includes(countryOf(r))
