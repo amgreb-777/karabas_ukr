@@ -555,9 +555,12 @@ th.num .th-btn { justify-content: flex-end; }
 .grid-table th.th-event { width: 18%; }
 .grid-table th.c-check { width: 52px; }
 .grid-table th.c-rep { width: 60px; }
-/* Ноутбуки (до ~1600 px): дрібніший шрифт таблиці, щоб усі колонки вмістились без прокрутки вбік */
 @media (min-width: 761px) and (max-width: 1599px) {
   .content:has(> div:not([hidden]) > .page.launches) { padding-left: 16px; padding-right: 16px; }
+}
+/* Ущільнення — за шириною самої таблиці, а не вікна: у темній темі частину екрана займає бічне меню */
+.page.launches > .table-wrap { container: launches / inline-size; }
+@container launches (max-width: 1480px) {
   .grid-table { font-size: 12px; }
   .grid-table td { padding-left: 4px; padding-right: 4px; }
   .grid-table .th-btn { padding-left: 4px; padding-right: 4px; }
@@ -576,6 +579,30 @@ th.num .th-btn { justify-content: flex-end; }
   .grid-table .th-btn, .grid-table th.c-check, .grid-table th.c-rep { font-size: 12px; }
   .grid-table .meta-st { font-size: 11.5px; padding-left: 10px; }
   .grid-table .pill { font-size: 11px; padding: 0 6px; }
+}
+/* Ще вужче (темна тема на 1280–1500 px): менші відступи; «Оплата» закріплена справа, тож видна й тоді, коли таблиця прокручується */
+@container launches (max-width: 1265px) {
+  .grid-table { font-size: 11.5px; }
+  .grid-table td { padding-left: 3px; padding-right: 3px; }
+  .grid-table .th-btn { padding-left: 3px; padding-right: 3px; }
+  .grid-table .th-btn, .grid-table th.c-check, .grid-table th.c-rep, .grid-table th.c-pay { font-size: 11.5px; }
+  .grid-table td.c-rep, .grid-table th.c-rep, .grid-table th.c-check { padding-left: 2px; padding-right: 2px; }
+  .grid-table td.c-event { min-width: 94px; }
+  .grid-table td.c-rep .rep-btn { width: 28px; min-width: 0; padding: 0; justify-content: center; }
+  .grid-table .pay-pill { font-size: 10.5px; padding: 0 5px; }
+  .grid-table .type-tag { max-width: 76px; font-size: 10.5px; padding: 2px 4px; }
+  .grid-table .city-in { max-width: 64px; }
+  .grid-table .meta-st { font-size: 11px; }
+  .grid-table .c-pay small { white-space: normal; max-width: 74px; line-height: 1.25; }
+  .grid-table th.c-pay, .grid-table td.c-pay { position: sticky; right: 0; padding-left: 6px; padding-right: 4px; }
+  .grid-table th.c-pay { z-index: 2; background: linear-gradient(var(--surface-2), var(--surface-2)), var(--surface); }
+  .grid-table td.c-pay { background-color: var(--surface); }
+  .grid-table tbody tr:hover td.c-pay, .grid-table tbody tr:focus-visible td.c-pay { background: linear-gradient(var(--surface-2), var(--surface-2)), var(--surface); }
+  .grid-table tbody tr.is-today:hover td.c-pay { background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface); }
+  .grid-table thead th.c-rep { font-size: 11.5px; padding-left: 2px; padding-right: 2px; }
+}
+@container launches (max-width: 1155px) {
+  .grid-table th.c-pay, .grid-table td.c-pay { box-shadow: -8px 0 8px -8px rgba(20, 7, 41, .4); }
 }
 .plan-tag.warn { background: var(--warning-bg); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .tickets { white-space: nowrap; font-variant-numeric: tabular-nums; }
