@@ -5,7 +5,7 @@ export type Theme = 'neon' | 'light'
 const KEY = 'look' // останній вибір у цьому браузері — для першого кадру до входу
 const userKey = (uid: string) => `look:${uid}`
 export const THEME_LABEL: Record<Theme, string> = { neon: 'темна «Неон»', light: 'світла' }
-const BAR: Record<Theme, string> = { neon: '#0b0a1a', light: '#f6f5f2' }
+const BAR: Record<Theme, string> = { neon: '#401679', light: '#401679' }
 
 function read(key: string): Theme | null {
   try {

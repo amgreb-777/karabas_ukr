@@ -1,40 +1,43 @@
 :root {
   color-scheme: light;
-  --bg: #f6f5f2;
+  /* Палітра: Deep Lavender #401679, Soft Violet #9877E7, Rose Red #FF3A6C + лавандові нейтральні */
+  --bg: #f6f3fd;
   --surface: #ffffff;
-  --surface-2: #f1efea;
-  --border: #e4e1da;
-  --border-strong: #cfcbc2;
-  --text: #191919;
-  --text-2: #5f5d58;
-  --text-3: #6e6b64; /* ≥4.5:1 на всіх світлих поверхнях */
-  --accent: #e8432e;
-  --accent-hover: #d23620;
-  --accent-soft: #fdebe7;
-  --accent-text: #b8301c;
-  --series-1: #257de0;
-  --series-1-soft: #cce3fd;
-  --cat-org: #257de0;
-  --cat-teatr: #f47230;
-  --cat-karabas: #00b894;
-  --cat-image: #f2a600;
-  --cat-other: #8a877f;
-  --acc-1: #257de0; /* кабінет 1 (Karabas) — слот 1 палітри */
-  --acc-2: #f47230; /* кабінет 2 (AdsKarabas) — слот 2 */
+  --surface-2: #efe9fb;
+  --border: #e1d8f4;
+  --border-strong: #c8b9ea;
+  --text: #1f0b3d;
+  --text-2: #574879;
+  --text-3: #6a5c8b; /* ≥4.5:1 на всіх світлих поверхнях */
+  --accent: #401679;
+  --accent-hover: #55219c;
+  --on-accent: #ffffff; /* текст на акцентних кнопках */
+  --accent-soft: #ece4fc;
+  --accent-text: #5b2aa8;
+  --series-1: #9877e7;
+  --series-1-soft: #e6dcfb;
+  --series-2: #ff3a6c;
+  --cat-org: #9877e7;
+  --cat-teatr: #ff3a6c;
+  --cat-karabas: #0e93b8;
+  --cat-image: #c07a00;
+  --cat-other: #8a7fa3;
+  --acc-1: #9877e7; /* кабінет 1 (Karabas) — слот 1 палітри */
+  --acc-2: #ff3a6c; /* кабінет 2 (AdsKarabas) — слот 2 */
   --acc-3: var(--cat-karabas); /* кабінети 3–4 — наступні слоти палітри */
   --acc-4: var(--cat-image);
-  --grid: #ecebe6;
-  --axis: #cfcbc2;
+  --grid: #ece6f8;
+  --axis: #c8b9ea;
   --good: #0a7d1e;
   --good-soft: #e3f4e5;
-  --warning: #9a6500;
+  --warning: #8f5e00;
   --warning-bg: #fff4d6;
-  --serious: #b04a14;
-  --serious-bg: #fde9dd;
-  --critical: #c22f30;
-  --critical-bg: #fde3e3;
-  --shadow: 0 1px 2px rgba(20, 18, 14, .05), 0 4px 16px rgba(20, 18, 14, .05);
-  --shadow-lg: 0 12px 48px rgba(20, 18, 14, .18);
+  --serious: #a04a08;
+  --serious-bg: #fdeedd;
+  --critical: #c62f14; /* помаранчево-червоний: не плутається з рожевим акцентом */
+  --critical-bg: #fde6e0;
+  --shadow: 0 1px 2px rgba(64, 22, 121, .05), 0 4px 16px rgba(64, 22, 121, .05);
+  --shadow-lg: 0 12px 48px rgba(64, 22, 121, .18);
   --radius: 14px;
   --radius-sm: 9px;
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -150,7 +153,7 @@ h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap:
 }
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .logo {
-  width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff;
+  width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: var(--on-accent);
   display: grid; place-items: center; font-weight: 800; font-size: 17px;
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
@@ -208,7 +211,7 @@ h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap:
 }
 .btn:hover:not(:disabled) { background: var(--surface-2); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.ghost:hover:not(:disabled) { background: var(--surface-2); }
@@ -296,8 +299,8 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent);
 .chart .bar-label { fill: var(--text); font-size: 11.5px; font-weight: 600; pointer-events: none; }
 /* Підписи на кожному стовпчику: обведення кольором тла, щоб читалися поверх сусідніх стовпчиків */
 .chart .bar-label.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
-.chart .bar2 { fill: var(--good); }
-.chart .bar2.hover { fill: color-mix(in srgb, var(--good) 80%, var(--text)); }
+.chart .bar2 { fill: var(--series-2); }
+.chart .bar2.hover { fill: color-mix(in srgb, var(--series-2) 80%, var(--text)); }
 .chart .sec-label { fill: var(--text-2); font-size: 11.5px; font-weight: 600; }
 .chart .sec-none { fill: var(--text-3); opacity: .5; }
 .tt-sec { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 12px; }
@@ -607,7 +610,7 @@ th.num .th-btn { justify-content: flex-end; }
 .update-banner .update-short { display: none; }
 
 /* ---------- drawer ---------- */
-.drawer-backdrop { position: fixed; inset: 0; background: rgba(10, 10, 10, .38); z-index: 50; display: flex; justify-content: flex-end; animation: fade .15s; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(20, 7, 41, .55); z-index: 50; display: flex; justify-content: flex-end; animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes slide { from { transform: translateX(30px); opacity: .6; } }
 .drawer { width: min(680px, 100%); height: 100%; background: var(--surface); display: flex; flex-direction: column; box-shadow: var(--shadow-lg); animation: slide .18s ease-out; }
@@ -713,7 +716,7 @@ legend { font-weight: 650; font-size: 13px; text-transform: uppercase; letter-sp
   .checks { display: flex; gap: 14px; font-size: 13px; }
   .checks label { display: inline-flex; gap: 6px; align-items: center; }
   .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 31;
-    width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: #fff; box-shadow: var(--shadow-lg); cursor: pointer; }
+    width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-lg); cursor: pointer; }
   .toast { bottom: calc(80px + env(safe-area-inset-bottom)); justify-content: space-between; }
   .update-banner .update-full { display: none; }
   .update-banner .update-short { display: inline; }
@@ -735,7 +738,7 @@ legend { font-weight: 650; font-size: 13px; text-transform: uppercase; letter-sp
 .yr { display: block; font-size: 10.5px; color: var(--text-3); }
 .year-select { width: auto; min-width: 150px; }
 .member-actions { display: flex; align-items: center; gap: 4px; }
-.modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(10, 10, 10, .45); display: grid; place-items: center; padding: 16px; animation: fade .15s; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(20, 7, 41, .55); display: grid; place-items: center; padding: 16px; animation: fade .15s; }
 .creds { max-width: 480px; }
 .creds-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; align-items: center; }
 .creds-list dt { color: var(--text-2); font-size: 13px; }
@@ -767,7 +770,7 @@ legend { font-weight: 650; font-size: 13px; text-transform: uppercase; letter-sp
 .rep-btn.is-add:hover:not(:disabled) { color: var(--text); border-color: var(--text-3); background: var(--surface-2); }
 .rep-btn.is-empty { border-color: transparent; background: transparent; color: var(--border-strong); cursor: default; }
 .rep-btn.is-busy, .rep-upload.is-busy { opacity: .55; cursor: progress; }
-.rep-count { font-size: 11px; line-height: 16px; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--accent); color: #fff; }
+.rep-count { font-size: 11px; line-height: 16px; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--accent); color: var(--on-accent); }
 .rep-menu {
   position: fixed; z-index: 60; min-width: 250px; max-height: 360px; overflow-y: auto; padding: 6px;
   display: flex; flex-direction: column; gap: 2px; box-shadow: 0 10px 30px rgba(0, 0, 0, .14); text-align: left;
@@ -1434,12 +1437,12 @@ a.card-link .icon { flex: none; }
 }
 
 /* ── Тон сторінки за валютою показу (html[data-currency]): фон, смуга шапки й перемикач.
-   Кольори даних (серії, категорії, статуси) не змінюються — лише тло, щоб одразу було видно, у якій валюті суми. */
+   Тло сторінки лишається кольором палітри; валюту видно зі смуги шапки й перемикача. */
 :root { --cur-tone: var(--text-2); --cur-soft: var(--surface-2); }
-:root[data-currency='USD'] { --bg: #f1f5f0; --surface-2: #ebf0e9; --cur-tone: #276f44; --cur-soft: #dcefe2; }
-:root[data-currency='EUR'] { --bg: #f0f3f8; --surface-2: #e9edf5; --cur-tone: #2a5db0; --cur-soft: #dde7f7; }
-:root[data-currency='PLN'] { --bg: #f8f1f2; --surface-2: #f3eaec; --cur-tone: #b0344f; --cur-soft: #f7dfe4; }
-:root[data-currency='UAH'] { --bg: #f7f4e9; --surface-2: #f1ecdd; --cur-tone: #7d5b00; --cur-soft: #f5ead0; }
+:root[data-currency='USD'] { --cur-tone: #276f44; --cur-soft: #dcefe2; }
+:root[data-currency='EUR'] { --cur-tone: #2a5db0; --cur-soft: #dde7f7; }
+:root[data-currency='PLN'] { --cur-tone: #b0344f; --cur-soft: #f7dfe4; }
+:root[data-currency='UAH'] { --cur-tone: #7d5b00; --cur-soft: #f5ead0; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme])[data-currency='USD'] { --bg: #0f1510; --surface-2: #1d281f; --cur-tone: #5cc485; --cur-soft: #183323; }
   :root:not([data-theme])[data-currency='EUR'] { --bg: #0f121a; --surface-2: #1e2432; --cur-tone: #7aa7f0; --cur-soft: #1a2740; }
@@ -1450,10 +1453,23 @@ a.card-link .icon { flex: none; }
 :root[data-theme='dark'][data-currency='EUR'] { --bg: #0f121a; --surface-2: #1e2432; --cur-tone: #7aa7f0; --cur-soft: #1a2740; }
 :root[data-theme='dark'][data-currency='PLN'] { --bg: #170f12; --surface-2: #2b1e22; --cur-tone: #f0849b; --cur-soft: #3a1c24; }
 :root[data-theme='dark'][data-currency='UAH'] { --bg: #16140c; --surface-2: #29251a; --cur-tone: #e0b43c; --cur-soft: #382f14; }
+/* Світла тема: шапка Deep Lavender, текст і кнопки в ній — світлі */
+:root[data-theme='light'] .topbar {
+  --text: #ffffff; --text-2: #d3c5f7; --text-3: #c4b3f0; --surface: rgba(255, 255, 255, .16); --surface-2: rgba(255, 255, 255, .1);
+  --border: rgba(255, 255, 255, .18); --border-strong: rgba(255, 255, 255, .28); --accent-soft: rgba(152, 119, 231, .4); --accent-text: #ffffff;
+  background: #401679; color: var(--text);
+}
+:root[data-theme='light'] .tab.active { box-shadow: inset 0 -3px 0 var(--series-2); }
+:root[data-theme='light'] .bottom-nav button.active { color: var(--accent); }
 .topbar { border-bottom: 2px solid var(--cur-tone); }
 body, .topbar { transition: background-color .25s ease, border-color .25s ease; }
 .cur-switch { background: var(--cur-soft); }
 .cur-switch .cur-sym, .cur-switch .cur-code { color: var(--cur-tone); }
+/* Шапка в обох темах темно-лавандова: тон валюти на ній — світлі відтінки (≥4.5:1), незалежно від теми системи */
+:root[data-currency='USD'] .topbar { --cur-tone: #5cc485; --cur-soft: rgba(92, 196, 133, .16); }
+:root[data-currency='EUR'] .topbar { --cur-tone: #7aa7f0; --cur-soft: rgba(122, 167, 240, .16); }
+:root[data-currency='PLN'] .topbar { --cur-tone: #f0849b; --cur-soft: rgba(240, 132, 155, .16); }
+:root[data-currency='UAH'] .topbar { --cur-tone: #e0b43c; --cur-soft: rgba(224, 180, 60, .16); }
 @media (prefers-reduced-motion: reduce) { body, .topbar { transition: none; } }
 
 /* ---------- Аналітика (GA4) ---------- */
@@ -1512,7 +1528,7 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---- Мапа продажів і реклами ---- */
-:root { --map-hi: var(--series-1); --map-lo: var(--surface-2); --map-mid: #9a978f; --map-none: var(--border-strong); }
+:root { --map-hi: var(--series-1); --map-lo: var(--surface-2); --map-mid: #9a90b3; --map-none: var(--border-strong); }
 .sales-map { display: flex; flex-direction: column; gap: 14px; }
 .sm-filters { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .sm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -1566,7 +1582,7 @@ body, .topbar { transition: background-color .25s ease, border-color .25s ease; 
 .geo-region:hover { filter: brightness(.95); }
 .geo-region.sel { stroke: var(--text); }
 .geo-city { cursor: pointer; outline: none; }
-.geo-city circle:not(.geo-hit) { fill: var(--accent); fill-opacity: .82; stroke: var(--surface); }
+.geo-city circle:not(.geo-hit) { fill: var(--series-2); fill-opacity: .82; stroke: var(--surface); }
 .geo-city:hover circle:not(.geo-hit), .geo-city:focus-visible circle:not(.geo-hit) { fill-opacity: 1; stroke: var(--text); }
 .geo-city.sel circle:not(.geo-hit) { fill-opacity: 1; stroke: var(--text); }
 .geo-hit { fill: transparent; stroke: none; }
